@@ -1,0 +1,433 @@
+// JBM Fuel Validator database schema (PostgreSQL)
+//
+// Conventions:
+// - Money / litres / prices: Decimal(18,4). Never floating point.
+// - Calendar dates are stored as "YYYY-MM-DD" strings and local wall-clock
+//   timestamps as "YYYY-MM-DDTHH:mm:ss" strings, so no timezone conversion can
+//   ever move a transaction to another day.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/* ------------------------------------------------------------------ */
+/* Security                                                            */
+/* ------------------------------------------------------------------ */
+
+model Role {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String   @default("")
+  system      Boolean  @default(false)
+  permissions String[]
+  users       User[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model User {
+  id                 String    @id @default(cuid())
+  username           String    @unique
+  displayName        String
+  email              String?
+  passwordHash       String
+  roleId             String
+  role               Role      @relation(fields: [roleId], references: [id])
+  active             Boolean   @default(true)
+  mustChangePassword Boolean   @default(true)
+  failedLogins       Int       @default(0)
+  lockedUntil        DateTime?
+  lastLoginAt        DateTime?
+  sessions           Session[]
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+}
+
+model Session {
+  /// sha256 of the session token (the token itself is only in the cookie)
+  id        String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  ip        String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model AuditLog {
+  id       BigInt   @id @default(autoincrement())
+  at       DateTime @default(now())
+  userId   String?
+  username String?
+  action   String
+  entity   String
+  entityId String?
+  details  Json?
+  ip       String?
+
+  @@index([at])
+  @@index([entity, entityId])
+}
+
+model Setting {
+  key         String   @id
+  value       Json
+  updatedAt   DateTime @updatedAt
+  updatedById String?
+}
+
+/* ------------------------------------------------------------------ */
+/* Reference data                                                      */
+/* ------------------------------------------------------------------ */
+
+model Supplier {
+  id             String   @id @default(cuid())
+  name           String
+  nameAliases    String[]
+  vatNumbers     String[]
+  amountDecimals Int?
+  active         Boolean  @default(true)
+  sites          Site[]
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model Site {
+  id                       String          @id @default(cuid())
+  supplierId               String
+  supplier                 Supplier        @relation(fields: [supplierId], references: [id])
+  name                     String
+  invoiceReferenceTokens   String[]
+  invoiceDescriptionTokens String[]
+  active                   Boolean         @default(true)
+  mappingRules             MappingRule[]
+  contractPrices           ContractPrice[]
+  createdAt                DateTime        @default(now())
+  updatedAt                DateTime        @updatedAt
+}
+
+model FleetAccount {
+  id                     String          @id @default(cuid())
+  code                   String          @unique
+  name                   String
+  invoiceCustomerAliases String[]
+  mappingRules           MappingRule[]
+  contractPrices         ContractPrice[]
+  createdAt              DateTime        @default(now())
+  updatedAt              DateTime        @updatedAt
+}
+
+model ExportProfile {
+  code      String   @id
+  name      String
+  /// Full ExportProfile definition (columns, date field, fleet group detection)
+  config    Json
+  active    Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+}
+
+model InvoiceTemplate {
+  code      String   @id
+  name      String
+  config    Json
+  active    Boolean  @default(true)
+  sortOrder Int      @default(0)
+  updatedAt DateTime @updatedAt
+}
+
+model MappingRule {
+  id            String        @id @default(cuid())
+  profileCode   String
+  depotValue    String
+  fleetGroup    String?
+  siteId        String?
+  site          Site?         @relation(fields: [siteId], references: [id])
+  accountId     String?
+  account       FleetAccount? @relation(fields: [accountId], references: [id])
+  exclude       Boolean       @default(false)
+  excludeReason String?
+  createdAt     DateTime      @default(now())
+}
+
+model ContractPrice {
+  id            String       @id @default(cuid())
+  siteId        String
+  site          Site         @relation(fields: [siteId], references: [id])
+  accountId     String
+  account       FleetAccount @relation(fields: [accountId], references: [id])
+  price         Decimal      @db.Decimal(18, 4)
+  effectiveFrom String       @db.VarChar(10)
+  effectiveTo   String?      @db.VarChar(10)
+  createdAt     DateTime     @default(now())
+}
+
+model FuelCategory {
+  id        String         @id
+  name      String
+  sortOrder Int            @default(0)
+  rules     CategoryRule[]
+}
+
+model CategoryRule {
+  id         String       @id @default(cuid())
+  sortOrder  Int          @default(0)
+  field      String
+  operator   String
+  value      String
+  categoryId String
+  category   FuelCategory @relation(fields: [categoryId], references: [id])
+}
+
+/* ------------------------------------------------------------------ */
+/* Imports                                                             */
+/* ------------------------------------------------------------------ */
+
+enum ImportKind {
+  TRANSACTIONS
+  INVOICES
+}
+
+model ImportFile {
+  id             String            @id @default(cuid())
+  kind           ImportKind
+  originalName   String
+  sha256         String
+  sizeBytes      Int
+  storedPath     String
+  profileCode    String?
+  fleetGroup     String?
+  rowCount       Int               @default(0)
+  insertedCount  Int               @default(0)
+  duplicateCount Int               @default(0)
+  skippedCount   Int               @default(0)
+  issues         Json              @default("[]")
+  uploadedById   String
+  uploadedBy     String
+  uploadedAt     DateTime          @default(now())
+  transactions   FuelTransaction[]
+  invoices       Invoice[]
+  pageFailures   InvoicePageFailure[]
+
+  @@unique([kind, sha256])
+}
+
+model FuelTransaction {
+  id              String     @id @default(cuid())
+  importFileId    String
+  importFile      ImportFile @relation(fields: [importFileId], references: [id])
+  profileCode     String
+  externalId      String
+  sourceRow       Int
+  businessDate    String     @db.VarChar(10)
+  timestamp       String     @db.VarChar(19)
+  altBusinessDate String?    @db.VarChar(10)
+  depot           String
+  fleetGroup      String?
+  registration    String
+  vehicle         String
+  litres          Decimal    @db.Decimal(18, 4)
+  unitPrice       Decimal    @db.Decimal(18, 4)
+  amount          Decimal    @db.Decimal(18, 4)
+  type            String?
+  raw             Json
+  createdAt       DateTime   @default(now())
+
+  @@unique([profileCode, externalId])
+  @@index([businessDate])
+}
+
+enum ExtractionMethod {
+  TEXT
+  AI
+  MANUAL
+}
+
+enum ReviewStatus {
+  PENDING
+  CONFIRMED
+  REJECTED
+  SUPERSEDED
+}
+
+model Invoice {
+  id                String           @id @default(cuid())
+  importFileId      String?
+  importFile        ImportFile?      @relation(fields: [importFileId], references: [id])
+  number            String
+  documentTitle     String
+  isCopy            Boolean          @default(false)
+  date              String           @db.VarChar(10)
+  dueDate           String?          @db.VarChar(10)
+  reference         String
+  supplierName      String
+  supplierVatNumber String?
+  customerName      String
+  customerVatNumber String?
+  totalDiscount     Decimal          @db.Decimal(18, 4)
+  totalExclusive    Decimal          @db.Decimal(18, 4)
+  totalVat          Decimal          @db.Decimal(18, 4)
+  grandTotal        Decimal          @db.Decimal(18, 4)
+  amountDecimals    Int
+  sourcePages       Int[]
+  extractionMethod  ExtractionMethod
+  reviewStatus      ReviewStatus     @default(PENDING)
+  /// Arithmetic self-check issues found at extraction
+  checkIssues       Json             @default("[]")
+  aiRaw             Json?
+  reviewedById      String?
+  reviewedBy        String?
+  reviewedAt        DateTime?
+  reviewNote        String?
+  lines             InvoiceLine[]
+  createdAt         DateTime         @default(now())
+
+  @@index([number])
+  @@index([date])
+}
+
+model InvoiceLine {
+  id              String  @id @default(cuid())
+  invoiceId       String
+  invoice         Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  lineNo          Int
+  description     String
+  quantity        Decimal @db.Decimal(18, 4)
+  unitPrice       Decimal @db.Decimal(18, 4)
+  discountPercent Decimal @db.Decimal(9, 4)
+  vatPercent      Decimal @db.Decimal(9, 4)
+  exclTotal       Decimal @db.Decimal(18, 4)
+  inclTotal       Decimal @db.Decimal(18, 4)
+}
+
+/// Invoice PDF pages the text parser could not read; resolved by AI OCR or manual entry.
+model InvoicePageFailure {
+  id           String     @id @default(cuid())
+  importFileId String
+  importFile   ImportFile @relation(fields: [importFileId], references: [id])
+  pageNumber   Int
+  status       String
+  errors       Json
+  resolved     Boolean    @default(false)
+  invoiceId    String?
+  createdAt    DateTime   @default(now())
+}
+
+/* ------------------------------------------------------------------ */
+/* Validation batches                                                  */
+/* ------------------------------------------------------------------ */
+
+enum BatchStatus {
+  IN_REVIEW
+  APPROVED
+  SUPERSEDED
+}
+
+model ValidationBatch {
+  id                String           @id @default(cuid())
+  number            Int              @default(autoincrement())
+  name              String
+  periodFrom        String           @db.VarChar(10)
+  periodTo          String           @db.VarChar(10)
+  scope             Json
+  status            BatchStatus      @default(IN_REVIEW)
+  version           Int              @default(1)
+  previousId        String?
+  settingsSnapshot  Json
+  referenceSnapshot Json
+  inputSummary      Json
+  totals            Json
+  integrity         Json
+  integrityOk       Boolean
+  runById           String
+  runBy             String
+  runAt             DateTime         @default(now())
+  approvedById      String?
+  approvedBy        String?
+  approvedAt        DateTime?
+  approvalNote      String?
+  matches           BatchMatch[]
+  exceptions        BatchException[]
+  transactions      BatchTransaction[]
+
+  @@unique([number])
+}
+
+model BatchMatch {
+  id                     String          @id @default(cuid())
+  batchId                String
+  batch                  ValidationBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  sortOrder              Int
+  key                    String
+  businessDate           String          @db.VarChar(10)
+  supplierId             String
+  supplierName           String
+  siteId                 String
+  siteName               String
+  accountId              String
+  accountName            String
+  status                 String
+  issues                 String[]
+  transactionCount       Int
+  transactionLitres      Decimal         @db.Decimal(18, 4)
+  transactionUnitPrice   Decimal?        @db.Decimal(18, 4)
+  transactionAmountSum   Decimal         @db.Decimal(18, 4)
+  expectedAmount         Decimal?        @db.Decimal(18, 4)
+  amountDecimals         Int
+  invoiceId              String?
+  invoiceNumber          String?
+  invoiceLineId          String?
+  invoiceQuantity        Decimal?        @db.Decimal(18, 4)
+  invoiceUnitPrice       Decimal?        @db.Decimal(18, 4)
+  invoiceDiscountPercent Decimal?        @db.Decimal(9, 4)
+  invoiceExclTotal       Decimal?        @db.Decimal(18, 4)
+  invoiceInclTotal       Decimal?        @db.Decimal(18, 4)
+  contractPrice          Decimal?        @db.Decimal(18, 4)
+  litreVariance          Decimal?        @db.Decimal(18, 4)
+  amountVariance         Decimal?        @db.Decimal(18, 4)
+  categorySplit          Json
+  diagnostics            Json
+
+  @@index([batchId, status])
+}
+
+model BatchTransaction {
+  batchId       String
+  batch         ValidationBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  transactionId String
+  matchKey      String?
+  categoryId    String?
+  /// MATCH | EXCLUDED | EXCEPTION
+  bucket        String
+  note          String?
+
+  @@id([batchId, transactionId])
+}
+
+model BatchException {
+  id             String          @id @default(cuid())
+  batchId        String
+  batch          ValidationBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  code           String
+  severity       String
+  message        String
+  transactionIds String[]
+  invoiceId      String?
+  invoiceLineIds String[]
+  matchKey       String?
+  holdsRecords   Boolean
+  /// OPEN | ACCEPTED | FIXED
+  resolution     String          @default("OPEN")
+  resolutionNote String?
+  resolvedById   String?
+  resolvedBy     String?
+  resolvedAt     DateTime?
+
+  @@index([batchId, severity])
+}

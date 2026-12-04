@@ -1,0 +1,250 @@
+import "server-only";
+import { Decimal } from "@/lib/money";
+import { reconcile, type BatchResult } from "@/lib/reconcile/engine";
+import { prisma } from "../db";
+import { loadReferenceData, snapshotReference } from "../reference";
+import { getSetting, toValidationSettings } from "../settings";
+import { audit, type Actor } from "../audit";
+import { invoiceToDomain, toDb, toDbOrNull, txnToDomain } from "../convert";
+
+export interface RunBatchInput {
+  name: string;
+  periodFrom: string;
+  periodTo: string;
+  supplierIds: string[];
+  siteIds: string[];
+  previousId?: string;
+}
+
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+
+function shiftDate(d: string, days: number): string {
+  const t = new Date(`${d}T00:00:00Z`);
+  t.setUTCDate(t.getUTCDate() + days);
+  return t.toISOString().slice(0, 10);
+}
+
+const jsonSafe = (v: unknown) => JSON.parse(JSON.stringify(v, (_k, x) => (x instanceof Decimal ? x.toFixed() : x)));
+
+export async function runBatch(input: RunBatchInput, actor: Actor): Promise<string> {
+  if (!ISO.test(input.periodFrom) || !ISO.test(input.periodTo)) throw new Error("Dates must be YYYY-MM-DD");
+  if (input.periodFrom > input.periodTo) throw new Error("The period start is after the period end");
+
+  const validation = await getSetting("validation");
+  const settings = toValidationSettings(validation);
+  const reference = await loadReferenceData();
+
+  // Transactions in the period plus a margin of days used only as diagnostic context.
+  const margin = settings.diagnosticDays + 1;
+  const txRows = await prisma.fuelTransaction.findMany({
+    where: { businessDate: { gte: shiftDate(input.periodFrom, -margin), lte: shiftDate(input.periodTo, margin) } },
+    include: { importFile: { select: { originalName: true } } },
+  });
+  // Also pull rows whose ALTERNATIVE date falls in the period (date-field diagnostics).
+  const altRows = await prisma.fuelTransaction.findMany({
+    where: { altBusinessDate: { gte: input.periodFrom, lte: input.periodTo }, id: { notIn: txRows.map((t) => t.id) } },
+    include: { importFile: { select: { originalName: true } } },
+  });
+  const invRows = await prisma.invoice.findMany({
+    where: { reviewStatus: "CONFIRMED", date: { gte: input.periodFrom, lte: input.periodTo } },
+    include: { lines: true, importFile: { select: { originalName: true } } },
+  });
+  const pendingInvoices = await prisma.invoice.count({ where: { reviewStatus: "PENDING", date: { gte: input.periodFrom, lte: input.periodTo } } });
+
+  const coverage = await prisma.fuelTransaction.groupBy({ by: ["profileCode"], _min: { businessDate: true }, _max: { businessDate: true } });
+  const transactions = [...txRows, ...altRows].map(txnToDomain);
+  const invoices = invRows.map(invoiceToDomain);
+  const result: BatchResult = reconcile({
+    period: { from: input.periodFrom, to: input.periodTo },
+    scope: { supplierIds: input.supplierIds, siteIds: input.siteIds },
+    transactions,
+    invoices,
+    reference,
+    settings,
+  });
+
+  const supplierName = new Map(reference.suppliers.map((s) => [s.id, s.name]));
+  const siteName = new Map(reference.sites.map((s) => [s.id, s.name]));
+  const accountName = new Map(reference.accounts.map((a) => [a.id, a.name]));
+  const usedTxnIds = new Set<string>([...result.matches.flatMap((m) => m.transactionIds), ...result.excluded.map((e) => e.transactionId), ...result.exceptions.filter((e) => e.holdsRecords).flatMap((e) => e.transactionIds ?? [])]);
+  const fileIds = new Set<string>([...txRows, ...altRows].filter((t) => usedTxnIds.has(t.id)).map((t) => t.importFileId));
+  for (const i of invRows) if (i.importFileId) fileIds.add(i.importFileId);
+  const files = await prisma.importFile.findMany({ where: { id: { in: [...fileIds] } }, select: { id: true, originalName: true, sha256: true, kind: true, uploadedAt: true } });
+
+  let version = 1;
+  if (input.previousId) {
+    const prev = await prisma.validationBatch.findUniqueOrThrow({ where: { id: input.previousId } });
+    version = prev.version + 1;
+  }
+
+  const batch = await prisma.$transaction(
+    async (tx) => {
+      const b = await tx.validationBatch.create({
+        data: {
+          name: input.name,
+          periodFrom: input.periodFrom,
+          periodTo: input.periodTo,
+          scope: { supplierIds: input.supplierIds, siteIds: input.siteIds },
+          version,
+          previousId: input.previousId ?? null,
+          settingsSnapshot: validation as object,
+          referenceSnapshot: snapshotReference(reference) as object,
+          inputSummary: {
+            files,
+            transactionsLoaded: transactions.length,
+            confirmedInvoices: invoices.length,
+            pendingInvoicesInPeriod: pendingInvoices,
+            transactionCoverage: coverage.map((c) => ({ profileCode: c.profileCode, from: c._min.businessDate, to: c._max.businessDate })),
+          },
+          totals: jsonSafe(result.totals),
+          integrity: result.integrity,
+          integrityOk: result.integrity.ok,
+          runById: actor.id,
+          runBy: actor.username,
+        },
+      });
+      if (result.matches.length) {
+        await tx.batchMatch.createMany({
+          data: result.matches.map((m, i) => ({
+            batchId: b.id,
+            sortOrder: i,
+            key: m.key,
+            businessDate: m.businessDate,
+            supplierId: m.supplierId,
+            supplierName: supplierName.get(m.supplierId) ?? m.supplierId,
+            siteId: m.siteId,
+            siteName: siteName.get(m.siteId) ?? m.siteId,
+            accountId: m.accountId,
+            accountName: accountName.get(m.accountId) ?? m.accountId,
+            status: m.status,
+            issues: m.issues,
+            transactionCount: m.transactionCount,
+            transactionLitres: toDb(m.transactionLitres),
+            transactionUnitPrice: toDbOrNull(m.transactionUnitPrice),
+            transactionAmountSum: toDb(m.transactionAmountSum),
+            expectedAmount: toDbOrNull(m.expectedAmount),
+            amountDecimals: m.amountDecimals,
+            invoiceId: m.invoiceId,
+            invoiceNumber: m.invoiceNumber,
+            invoiceLineId: m.invoiceLineId,
+            invoiceQuantity: toDbOrNull(m.invoiceQuantity),
+            invoiceUnitPrice: toDbOrNull(m.invoiceUnitPrice),
+            invoiceDiscountPercent: toDbOrNull(m.invoiceDiscountPercent),
+            invoiceExclTotal: toDbOrNull(m.invoiceExclTotal),
+            invoiceInclTotal: toDbOrNull(m.invoiceInclTotal),
+            contractPrice: toDbOrNull(m.contractPrice),
+            litreVariance: toDbOrNull(m.litreVariance),
+            amountVariance: toDbOrNull(m.amountVariance),
+            categorySplit: jsonSafe(m.categorySplit),
+            diagnostics: jsonSafe(m.diagnostics),
+          })),
+        });
+      }
+      const bt: { batchId: string; transactionId: string; matchKey: string | null; categoryId: string | null; bucket: string; note: string | null }[] = [];
+      for (const m of result.matches) for (const id of m.transactionIds) bt.push({ batchId: b.id, transactionId: id, matchKey: m.key, categoryId: result.transactionCategories[id] ?? null, bucket: "MATCH", note: null });
+      for (const e of result.excluded) bt.push({ batchId: b.id, transactionId: e.transactionId, matchKey: null, categoryId: null, bucket: "EXCLUDED", note: e.reason });
+      for (const e of result.exceptions) if (e.holdsRecords) for (const id of e.transactionIds ?? []) bt.push({ batchId: b.id, transactionId: id, matchKey: null, categoryId: null, bucket: "EXCEPTION", note: e.code });
+      if (bt.length) await tx.batchTransaction.createMany({ data: bt });
+      // Every group that is not an exact match must be reviewed (with a note) before approval.
+      const reviewItems = result.matches
+        .filter((m) => m.status !== "MATCHED")
+        .map((m) => {
+          const where = `${siteName.get(m.siteId)} / ${accountName.get(m.accountId)} / ${m.businessDate}`;
+          const detail =
+            m.status === "UNINVOICED"
+              ? `${m.transactionLitres.toFixed(2)} L (${m.transactionCount} transactions) with no invoice`
+              : m.status === "NO_TRANSACTIONS"
+                ? `invoice ${m.invoiceNumber} for ${m.invoiceQuantity!.toFixed(2)} L has no transactions`
+                : `invoice ${m.invoiceNumber}: ${m.issues.join(", ")} (litres ${m.litreVariance?.toFixed(2) ?? "-"}, amount ${m.amountVariance?.toFixed(m.amountDecimals) ?? "-"})`;
+          return {
+            code: `MATCH_${m.status}`,
+            severity: "ERROR",
+            message: `${where}: ${detail}`,
+            transactionIds: [] as string[],
+            invoiceId: m.invoiceId,
+            invoiceLineIds: [] as string[],
+            matchKey: m.key,
+            holdsRecords: false,
+          };
+        });
+      if (reviewItems.length) await tx.batchException.createMany({ data: reviewItems.map((r) => ({ ...r, batchId: b.id })) });
+      if (result.exceptions.length) {
+        await tx.batchException.createMany({
+          data: result.exceptions.map((e) => ({
+            batchId: b.id,
+            code: e.code,
+            severity: e.severity,
+            message: e.message,
+            transactionIds: e.transactionIds ?? [],
+            invoiceId: e.invoiceId ?? null,
+            invoiceLineIds: e.invoiceLineIds ?? [],
+            matchKey: e.matchKey ?? null,
+            holdsRecords: e.holdsRecords,
+          })),
+        });
+      }
+      if (input.previousId) {
+        await tx.validationBatch.updateMany({ where: { id: input.previousId, status: "IN_REVIEW" }, data: { status: "SUPERSEDED" } });
+      }
+      return b;
+    },
+    { timeout: 120_000 },
+  );
+
+  await audit(actor, "BATCH_RUN", "ValidationBatch", batch.id, {
+    number: batch.number,
+    period: `${input.periodFrom}..${input.periodTo}`,
+    version,
+    integrityOk: result.integrity.ok,
+    matched: result.totals.matched,
+    variances: result.totals.variances,
+    exceptions: result.exceptions.length,
+  });
+  return batch.id;
+}
+
+export async function rerunBatch(id: string, actor: Actor): Promise<string> {
+  const b = await prisma.validationBatch.findUniqueOrThrow({ where: { id } });
+  const scope = b.scope as { supplierIds: string[]; siteIds: string[] };
+  return runBatch({ name: b.name, periodFrom: b.periodFrom, periodTo: b.periodTo, supplierIds: scope.supplierIds ?? [], siteIds: scope.siteIds ?? [], previousId: b.id }, actor);
+}
+
+export async function resolveException(id: string, resolution: "ACCEPTED" | "FIXED" | "OPEN", note: string, actor: Actor) {
+  const e = await prisma.batchException.findUniqueOrThrow({ where: { id }, include: { batch: true } });
+  if (e.batch.status !== "IN_REVIEW") throw new Error("This batch is no longer in review");
+  if (resolution !== "OPEN" && !note.trim()) throw new Error("A note is required to resolve an exception");
+  await prisma.batchException.update({
+    where: { id },
+    data: resolution === "OPEN"
+      ? { resolution, resolutionNote: null, resolvedById: null, resolvedBy: null, resolvedAt: null }
+      : { resolution, resolutionNote: note, resolvedById: actor.id, resolvedBy: actor.username, resolvedAt: new Date() },
+  });
+  await audit(actor, "EXCEPTION_" + resolution, "BatchException", id, { batch: e.batch.number, code: e.code, note });
+}
+
+export interface ApprovalCheck {
+  canApprove: boolean;
+  reasons: string[];
+}
+
+export async function approvalCheck(batchId: string, actor: Actor): Promise<ApprovalCheck> {
+  const b = await prisma.validationBatch.findUniqueOrThrow({ where: { id: batchId } });
+  const { allowSelfApproval } = await getSetting("validation");
+  const reasons: string[] = [];
+  if (b.status !== "IN_REVIEW") reasons.push(`The batch is ${b.status.toLowerCase().replace("_", " ")}`);
+  if (!b.integrityOk) reasons.push("The integrity check failed: the result is not complete or consistent");
+  const openErrors = await prisma.batchException.count({ where: { batchId, severity: "ERROR", resolution: "OPEN" } });
+  if (openErrors) reasons.push(`${openErrors} error item(s) still need a resolution note (exceptions and unmatched invoices/fuel)`);
+  if (!allowSelfApproval && b.runById === actor.id) reasons.push("You ran this batch; another user must approve it (self-approval is disabled)");
+  return { canApprove: reasons.length === 0, reasons };
+}
+
+export async function approveBatch(batchId: string, note: string, actor: Actor) {
+  const check = await approvalCheck(batchId, actor);
+  if (!check.canApprove) throw new Error("Cannot approve: " + check.reasons.join("; "));
+  await prisma.validationBatch.update({
+    where: { id: batchId },
+    data: { status: "APPROVED", approvedById: actor.id, approvedBy: actor.username, approvedAt: new Date(), approvalNote: note || null },
+  });
+  await audit(actor, "BATCH_APPROVED", "ValidationBatch", batchId, { note });
+}

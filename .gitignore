@@ -1,0 +1,13 @@
+node_modules/
+.next/
+.env
+.env.*
+!.env.example
+coverage/
+storage/
+*.log
+src/generated/
+*.tsbuildinfo
+
+# Real company data (invoices, fuel exports) - never publish
+sample_data/
