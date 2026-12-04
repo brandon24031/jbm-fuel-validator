@@ -20,6 +20,14 @@ function fieldValue(t: FuelTransaction, field: CategoryRule["field"]): string {
   }
 }
 
+/**
+ * Category id for a transaction no rule matches. It is never a configured
+ * category: such transactions raise an UNCATEGORISED_TRANSACTION error and the
+ * batch cannot be approved until a rule covers them. There is no silent default.
+ */
+export const UNCATEGORISED = "UNCATEGORISED";
+export const UNCATEGORISED_NAME = "Uncategorised";
+
 export function categorize(t: FuelTransaction, ref: ReferenceData): { categoryId: string; ruleId: string | null } {
   for (const rule of ref.categoryRules) {
     const v = norm(fieldValue(t, rule.field));
@@ -28,7 +36,7 @@ export function categorize(t: FuelTransaction, ref: ReferenceData): { categoryId
       rule.operator === "equals" ? v === target : rule.operator === "startsWith" ? v.startsWith(target) : v.includes(target);
     if (hit) return { categoryId: rule.categoryId, ruleId: rule.id };
   }
-  return { categoryId: ref.defaultCategoryId, ruleId: null };
+  return { categoryId: UNCATEGORISED, ruleId: null };
 }
 
 /**

@@ -7,7 +7,7 @@ import { prisma } from "./db";
 
 /** Load all reference data the engine needs, converted to domain types. */
 export async function loadReferenceData(): Promise<ReferenceData> {
-  const [suppliers, sites, accounts, rules, prices, categories, categoryRules, defaults] = await Promise.all([
+  const [suppliers, sites, accounts, rules, prices, categories, categoryRules] = await Promise.all([
     prisma.supplier.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     prisma.site.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     prisma.fleetAccount.findMany({ orderBy: { code: "asc" } }),
@@ -15,9 +15,7 @@ export async function loadReferenceData(): Promise<ReferenceData> {
     prisma.contractPrice.findMany(),
     prisma.fuelCategory.findMany({ orderBy: { sortOrder: "asc" } }),
     prisma.categoryRule.findMany({ orderBy: { sortOrder: "asc" } }),
-    prisma.setting.findUnique({ where: { key: "fuelSplit" } }),
   ]);
-  const defaultCategoryId = ((defaults?.value as { defaultCategoryId?: string } | null)?.defaultCategoryId ?? categories[0]?.id) || "UNCATEGORISED";
   return {
     suppliers: suppliers.map((s) => ({
       id: s.id,
@@ -59,7 +57,6 @@ export async function loadReferenceData(): Promise<ReferenceData> {
       value: r.value,
       categoryId: r.categoryId,
     })),
-    defaultCategoryId,
   };
 }
 

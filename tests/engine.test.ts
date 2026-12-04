@@ -3,7 +3,7 @@ import { Decimal } from "@/lib/money";
 import { checkIntegrity, reconcile, type ReconcileInput } from "@/lib/reconcile/engine";
 import { findSubsets } from "@/lib/reconcile/diagnostics";
 import { splitReference } from "@/lib/reconcile/resolve";
-import { allocate, categorize } from "@/lib/reconcile/categorize";
+import { allocate, categorize, UNCATEGORISED } from "@/lib/reconcile/categorize";
 import { DEFAULT_SETTINGS, SEED_REFERENCE } from "@/lib/reference/seed";
 import type { FuelTransaction, Invoice } from "@/lib/domain/types";
 
@@ -245,7 +245,34 @@ describe("fuel split", () => {
     expect(neg.reduce((a, p) => a.plus(p), D("0")).toFixed(2)).toBe("2457.60");
   });
 
-  it("classifies by ordered rules and falls back to the default category", () => {
+  it("never puts a transaction in a category no rule chose: it is UNCATEGORISED and blocks with one error per vehicle", () => {
+    // Drop the Combined fleet-group rule so plain Combined vehicles match nothing.
+    const ref = { ...SEED_REFERENCE, categoryRules: SEED_REFERENCE.categoryRules.filter((r) => r.id !== "CAT_COMBINED") };
+    const a = txn({ litres: "60" });
+    a.vehicle = "NEW TRUCK";
+    const b = txn({ litres: "40" });
+    b.vehicle = "new  truck ";
+    const c = txn({ litres: "50" });
+    c.vehicle = "AUTOFORCE";
+    const r = reconcile(base({ reference: ref, transactions: [a, b, c], invoices: [invoice({ qty: "150" })] }));
+    expect(categorize(a, ref).categoryId).toBe(UNCATEGORISED);
+    const errs = r.exceptions.filter((e) => e.code === "UNCATEGORISED_TRANSACTION");
+    expect(errs).toHaveLength(1);
+    expect(errs[0]!.severity).toBe("ERROR");
+    expect(errs[0]!.transactionIds!.sort()).toEqual([a.id, b.id].sort());
+    expect(errs[0]!.message).toContain("100.00 L");
+    // The fuel is still fully accounted for, visibly, under Uncategorised.
+    const split = r.totals.categorySplit.find((s) => s.categoryId === UNCATEGORISED)!;
+    expect(split.transactionCount).toBe(2);
+    expect(split.litres.toFixed(2)).toBe("100.00");
+    expect(r.integrity.ok).toBe(true);
+    // With the seed rules everything is categorised and nothing is raised.
+    const ok = reconcile(base({ transactions: [txn({ litres: "100" })], invoices: [invoice({ qty: "100" })] }));
+    expect(ok.exceptions.some((e) => e.code === "UNCATEGORISED_TRANSACTION")).toBe(false);
+    expect(ok.totals.categorySplit.some((s) => s.categoryId === UNCATEGORISED)).toBe(false);
+  });
+
+  it("classifies by ordered rules; Combined fleet-group leftovers go to COMBINED by an explicit rule", () => {
     const own = txn({ litres: "10", fleetGroup: "COMBINED" });
     own.vehicle = "AUTOFORCE ";
     const sub = txn({ litres: "10" });

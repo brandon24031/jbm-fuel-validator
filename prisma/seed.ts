@@ -90,7 +90,6 @@ async function main() {
       data: ref.categoryRules.map((r, i) => ({ id: r.id, sortOrder: i, field: r.field, operator: r.operator, value: r.value, categoryId: r.categoryId })),
     });
   }
-  await prisma.setting.upsert({ where: { key: "fuelSplit" }, create: { key: "fuelSplit", value: { defaultCategoryId: ref.defaultCategoryId } }, update: {} });
 
   for (const p of DEFAULT_PROFILES) {
     await prisma.exportProfile.upsert({ where: { code: p.code }, create: { code: p.code, name: p.name, config: p as object }, update: {} });

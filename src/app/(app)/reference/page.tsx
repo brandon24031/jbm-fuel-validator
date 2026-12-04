@@ -174,12 +174,10 @@ async function Prices() {
 }
 
 async function Split() {
-  const [cats, rules, def] = await Promise.all([
+  const [cats, rules] = await Promise.all([
     prisma.fuelCategory.findMany({ orderBy: { sortOrder: "asc" } }),
     prisma.categoryRule.findMany({ orderBy: { sortOrder: "asc" } }),
-    prisma.setting.findUnique({ where: { key: "fuelSplit" } }),
   ]);
-  const defaultId = (def?.value as { defaultCategoryId?: string } | null)?.defaultCategoryId;
   const catForm = (c?: (typeof cats)[number]) => (
     <form action={A.saveCategoryAction} className="grid items-end gap-2 border-b border-slate-100 py-2 md:grid-cols-[1fr_6rem_auto_auto]">
       <input type="hidden" name="id" value={c?.id ?? ""} />
@@ -206,13 +204,12 @@ async function Split() {
       <Card title="Fuel categories">
         {cats.map((c) => <div key={c.id}>{catForm(c)}</div>)}
         <div className="mt-3 rounded bg-slate-50 px-2"><div className="pt-2 text-xs font-semibold">New category</div>{catForm()}</div>
-        <form action={A.saveDefaultCategoryAction} className="mt-4 flex items-end gap-2">
-          <div><label className="label">Category for transactions no rule matches</label><select name="defaultCategoryId" className="input" defaultValue={defaultId}>{cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
-          <button className="btn btn-sm mb-1">Save</button>
-        </form>
       </Card>
       <Card title="Category rules">
-        <p className="mb-2 text-xs text-slate-500">Rules are checked in order; the first that matches decides the category. Comparison ignores case and extra spaces.</p>
+        <p className="mb-2 text-xs text-slate-500">
+          Rules are checked in order; the first that matches decides the category. Comparison ignores case and extra spaces.
+          There is no default category: a transaction no rule matches is shown as <strong>Uncategorised</strong> and the batch cannot be approved until a rule covers it.
+        </p>
         {rules.map((r) => <div key={r.id}>{ruleForm(r)}</div>)}
         <div className="mt-3 rounded bg-slate-50 px-2"><div className="pt-2 text-xs font-semibold">New rule</div>{ruleForm()}</div>
       </Card>

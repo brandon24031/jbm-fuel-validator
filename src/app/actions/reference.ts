@@ -145,21 +145,9 @@ export async function deleteCategoryAction(fd: FormData) {
   await act(async () => {
     const user = await guard();
     const id = str(fd, "id");
-    const def = await prisma.setting.findUnique({ where: { key: "fuelSplit" } });
-    if ((def?.value as { defaultCategoryId?: string })?.defaultCategoryId === id) throw new Error("This is the default category; choose another default first");
     await prisma.fuelCategory.delete({ where: { id } }).catch(friendly);
     await audit(user, "CATEGORY_DELETED", "FuelCategory", id);
   }, { ok: "Fuel category deleted", to: to("split") });
-}
-
-export async function saveDefaultCategoryAction(fd: FormData) {
-  await act(async () => {
-    const user = await guard();
-    const id = z.string().min(1).parse(str(fd, "defaultCategoryId"));
-    await prisma.fuelCategory.findUniqueOrThrow({ where: { id } });
-    await prisma.setting.upsert({ where: { key: "fuelSplit" }, create: { key: "fuelSplit", value: { defaultCategoryId: id }, updatedById: user.id }, update: { value: { defaultCategoryId: id }, updatedById: user.id } });
-    await audit(user, "CATEGORY_DEFAULT_SET", "Setting", "fuelSplit", { defaultCategoryId: id });
-  }, { ok: "Default category saved", to: to("split") });
 }
 
 export async function saveCategoryRuleAction(fd: FormData) {

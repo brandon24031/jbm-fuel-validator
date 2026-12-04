@@ -7,6 +7,7 @@ import { approvalCheck } from "@/lib/server/services/batches";
 import { Card, PageHeader, Stat, StatusBadge, Tabs, dt, fmtL, fmtR, fmtNum, Empty, Badge } from "@/components/ui";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { approveBatchAction, rerunBatchAction, resolveExceptionAction } from "@/app/actions/batches";
+import { UNCATEGORISED, UNCATEGORISED_NAME } from "@/lib/reconcile/categorize";
 
 type Split = { categoryId: string; transactionCount: number; litres: string; amount: string };
 type Diag = { code: string; message: string };
@@ -20,7 +21,7 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
   if (!b) notFound();
   const totals = b.totals as Record<string, string | number> & { categorySplit: Split[] };
   const ref = b.referenceSnapshot as { categories: { id: string; name: string }[] };
-  const catName = new Map(ref.categories.map((c) => [c.id, c.name]));
+  const catName = new Map([...ref.categories.map((c) => [c.id, c.name] as const), [UNCATEGORISED, UNCATEGORISED_NAME] as const]);
   const integrity = b.integrity as { ok: boolean; failures: string[] };
   const summary = b.inputSummary as { files: { id: string; originalName: string; kind: string; sha256: string }[]; transactionsLoaded: number; confirmedInvoices: number; pendingInvoicesInPeriod: number; transactionCoverage?: { profileCode: string; from: string; to: string }[] };
   const gaps = (summary.transactionCoverage ?? []).filter((c) => c.from > b.periodFrom || c.to < b.periodTo);
@@ -234,7 +235,9 @@ async function ExceptionsTab({ id, sev, canResolve }: { id: string; sev?: string
                 <td className="text-xs">{e.message}{e.invoiceId && <> · <Link className="underline" href={`/invoices/${e.invoiceId}`}>invoice</Link></>}{e.transactionIds.length > 0 && <> · {e.transactionIds.length} transaction(s)</>}</td>
                 <td><StatusBadge status={e.resolution} />{e.resolvedBy && <div className="text-[10px] text-slate-500">{e.resolvedBy}, {dt(e.resolvedAt)}</div>}</td>
                 <td className="min-w-72">
-                  {canResolve ? (
+                  {e.code === "UNCATEGORISED_TRANSACTION" ? (
+                    <span className="text-xs">Cannot be accepted. <Link className="underline" href="/reference?tab=split">Add a category rule</Link>, then re-run the batch.</span>
+                  ) : canResolve ? (
                     <form action={resolveExceptionAction} className="flex flex-col gap-1">
                       <input type="hidden" name="id" value={e.id} /><input type="hidden" name="batchId" value={id} />
                       <input name="note" className="input text-xs" defaultValue={e.resolutionNote ?? ""} placeholder="Note" />

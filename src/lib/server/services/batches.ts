@@ -1,6 +1,7 @@
 import "server-only";
 import { Decimal } from "@/lib/money";
 import { reconcile, type BatchResult } from "@/lib/reconcile/engine";
+import { UNCATEGORISED } from "@/lib/reconcile/categorize";
 import { prisma } from "../db";
 import { loadReferenceData, snapshotReference } from "../reference";
 import { getSetting, toValidationSettings } from "../settings";
@@ -213,6 +214,8 @@ export async function resolveException(id: string, resolution: "ACCEPTED" | "FIX
   const e = await prisma.batchException.findUniqueOrThrow({ where: { id }, include: { batch: true } });
   if (e.batch.status !== "IN_REVIEW") throw new Error("This batch is no longer in review");
   if (resolution !== "OPEN" && !note.trim()) throw new Error("A note is required to resolve an exception");
+  if (resolution !== "OPEN" && e.code === "UNCATEGORISED_TRANSACTION")
+    throw new Error("Uncategorised fuel cannot be accepted: add a category rule under Reference data > Fuel split, then re-run the batch");
   await prisma.batchException.update({
     where: { id },
     data: resolution === "OPEN"
@@ -234,6 +237,9 @@ export async function approvalCheck(batchId: string, actor: Actor): Promise<Appr
   if (b.status !== "IN_REVIEW") reasons.push(`The batch is ${b.status.toLowerCase().replace("_", " ")}`);
   if (!b.integrityOk) reasons.push("The integrity check failed: the result is not complete or consistent");
   const openErrors = await prisma.batchException.count({ where: { batchId, severity: "ERROR", resolution: "OPEN" } });
+  const split = ((b.totals as { categorySplit?: { categoryId: string; transactionCount: number }[] } | null)?.categorySplit ?? []);
+  const uncategorised = split.find((s) => s.categoryId === UNCATEGORISED)?.transactionCount ?? 0;
+  if (uncategorised) reasons.push(`${uncategorised} transaction(s) match no fuel category rule (Uncategorised)`);
   if (openErrors) reasons.push(`${openErrors} error item(s) still need a resolution note (exceptions and unmatched invoices/fuel)`);
   if (!allowSelfApproval && b.runById === actor.id) reasons.push("You ran this batch; another user must approve it (self-approval is disabled)");
   return { canApprove: reasons.length === 0, reasons };

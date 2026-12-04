@@ -85,6 +85,7 @@ export const SEED_REFERENCE: ReferenceData = {
     { id: "CAT_AF_SUB", field: "vehicle", operator: "startsWith", value: "AF SUB", categoryId: "SUBCONTRACTORS" },
     { id: "CAT_OWN", field: "vehicle", operator: "equals", value: "AUTOFORCE", categoryId: "OWN_FLEET" },
     { id: "CAT_OWN_TYPO", field: "vehicle", operator: "equals", value: "AUROFORCE", categoryId: "OWN_FLEET" },
+    // Whatever is left in the Combined fleet group. A transaction no rule matches is UNCATEGORISED and blocks approval.
+    { id: "CAT_COMBINED", field: "fleetGroup", operator: "equals", value: "COMBINED", categoryId: "COMBINED" },
   ],
-  defaultCategoryId: "COMBINED",
 };

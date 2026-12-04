@@ -16,9 +16,9 @@ import type {
   ValidationSettings,
 } from "@/lib/domain/types";
 import { checkInvoiceArithmetic } from "@/lib/ingest/invoice/checks";
-import { resolveInvoice, resolveTransaction, type InvoiceResolution, type TransactionResolution } from "./resolve";
+import { norm, resolveInvoice, resolveTransaction, type InvoiceResolution, type TransactionResolution } from "./resolve";
 import { findSubsets, type Diagnostic } from "./diagnostics";
-import { allocate, categorize } from "./categorize";
+import { allocate, categorize, UNCATEGORISED } from "./categorize";
 
 /* ------------------------------------------------------------------ */
 /* Public types                                                        */
@@ -93,7 +93,8 @@ export type ExceptionCode =
   | "INVOICE_ARITHMETIC"
   | "INVOICE_DATE_MISMATCH"
   | "CONTRACT_PRICE_MISMATCH"
-  | "NO_CONTRACT_PRICE";
+  | "NO_CONTRACT_PRICE"
+  | "UNCATEGORISED_TRANSACTION";
 
 export interface BatchException {
   code: ExceptionCode;
@@ -388,6 +389,29 @@ export function reconcile(input: ReconcileInput): BatchResult {
 
   const transactionCategories: Record<string, string> = {};
   for (const { t } of grouped) transactionCategories[t.id] = categorize(t, ref).categoryId;
+
+  // Every transaction must be placed by an explicit rule; there is no silent default.
+  // One error per distinct fleet group + vehicle, so a new vehicle shows up once, not once per fill.
+  const uncategorised = new Map<string, FuelTransaction[]>();
+  for (const { t } of grouped) {
+    if (transactionCategories[t.id] !== UNCATEGORISED) continue;
+    const key = `${norm(t.fleetGroup ?? "")}\u0000${norm(t.vehicle)}`;
+    uncategorised.set(key, [...(uncategorised.get(key) ?? []), t]);
+  }
+  for (const txns of uncategorised.values()) {
+    const t = txns[0]!;
+    exceptions.push({
+      code: "UNCATEGORISED_TRANSACTION",
+      severity: "ERROR",
+      message:
+        `No fuel category rule matches fleet group "${t.fleetGroup ?? ""}", vehicle "${t.vehicle}" ` +
+        `(${txns.length} transaction${txns.length === 1 ? "" : "s"}, ${sum(txns.map((x) => x.litres)).toFixed(2)} L). ` +
+        `Add a category rule under Reference data > Fuel split, then re-run the batch.`,
+      transactionIds: txns.map((x) => x.id),
+      holdsRecords: false,
+    });
+  }
+
   const categoryIds = ref.categories.map((c) => c.id);
   for (const id of new Set(Object.values(transactionCategories))) if (!categoryIds.includes(id)) categoryIds.push(id);
 

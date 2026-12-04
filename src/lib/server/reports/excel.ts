@@ -1,6 +1,7 @@
 import "server-only";
 import ExcelJS from "exceljs";
 import { Decimal, sum } from "@/lib/money";
+import { UNCATEGORISED, UNCATEGORISED_NAME } from "@/lib/reconcile/categorize";
 import { prisma } from "../db";
 
 type SplitRow = { categoryId: string; transactionCount: number; litres: string; amount: string };
@@ -38,7 +39,7 @@ export async function buildBatchWorkbook(batchId: string): Promise<{ buffer: Buf
   const categories = await prisma.fuelCategory.findMany({ orderBy: { sortOrder: "asc" } });
   const ref = batch.referenceSnapshot as { categories?: { id: string; name: string }[] };
   const catList = ref.categories?.length ? ref.categories : categories.map((c) => ({ id: c.id, name: c.name }));
-  const catName = new Map(catList.map((c) => [c.id, c.name]));
+  const catName = new Map([...catList.map((c) => [c.id, c.name] as const), [UNCATEGORISED, UNCATEGORISED_NAME] as const]);
   const totals = batch.totals as Record<string, unknown> & { categorySplit: SplitRow[] };
   const summary = batch.inputSummary as { files: { originalName: string; sha256: string; kind: string }[]; pendingInvoicesInPeriod: number };
 

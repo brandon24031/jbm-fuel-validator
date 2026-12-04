@@ -101,8 +101,6 @@ export interface ReferenceData {
   contractPrices: ContractPrice[];
   categories: FuelCategory[];
   categoryRules: CategoryRule[];
-  /** Category for transactions no rule matches. */
-  defaultCategoryId: string;
 }
 
 /* ------------------------------------------------------------------ */
