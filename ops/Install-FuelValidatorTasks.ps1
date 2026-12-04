@@ -5,13 +5,8 @@
 #>
 $root = Split-Path -Parent $PSScriptRoot
 
-# Stop any copy started by hand (supervisor, app on 3060, this app's ngrok agent) so the task can own them.
-Get-CimInstance Win32_Process | Where-Object {
-  ($_.Name -eq "powershell.exe" -and $_.CommandLine -like "*Start-FuelValidator.ps1*") -or
-  ($_.Name -eq "ngrok.exe" -and $_.CommandLine -like "*FuelValidator\secrets\ngrok.yml*")
-} | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-Get-NetTCPConnection -LocalPort 3060 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }
-Start-Sleep -Seconds 3
+# Stop any copy started by hand so the task can own the port and the tunnel.
+& (Join-Path $PSScriptRoot "Stop-FuelValidator.ps1")
 $principal = New-ScheduledTaskPrincipal -UserId "SYSTEM" -LogonType ServiceAccount -RunLevel Highest
 
 $a1 = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$root\ops\Start-FuelValidator.ps1`""

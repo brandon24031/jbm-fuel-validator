@@ -34,6 +34,9 @@ $env:COOKIE_SECURE = "true"
 $server = Join-Path $AppRoot ".next\standalone\server.js"
 if (-not (Test-Path $server)) { Write-Log "missing $server - run ops\Build-FuelValidator.ps1"; exit 1 }
 
+# Clear out a previous run's children (stopping the task ends only this script, not what it started).
+& (Join-Path $PSScriptRoot "Stop-FuelValidator.ps1") -ChildrenOnly -Port $Port -NgrokConfig $NgrokConfig
+
 function Start-App {
   Start-Process -FilePath $NodePath -ArgumentList "`"$server`"" -WorkingDirectory (Split-Path $server) -WindowStyle Hidden `
     -RedirectStandardOutput (Join-Path $LogDir "app.out.log") -RedirectStandardError (Join-Path $LogDir "app.err.log") -PassThru

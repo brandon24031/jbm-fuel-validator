@@ -11,3 +11,4 @@ src/generated/
 
 # Real company data (invoices, fuel exports) - never publish
 sample_data/
+ui-shots/

@@ -46,7 +46,7 @@ grok.yml`, outside the repo). The app listens on 127.0.0.1:3060 only.
   `C:FuelValidatorackups`, 30 days kept. Restore: `pg_restore --clean --if-exists -d <url> <dump>`.
 - `opsInstall-FuelValidatorTasks.ps1`: registers the boot task and the 02:15 backup task (run once as Administrator).
 - `.env` also needs `PUBLIC_HOST` (public host name, used for the server-action origin check) at build time.
-  To update: stop the task, run the build script, start the task.
+  To update: `git pull`, then run `ops\Build-FuelValidator.ps1` (it stops the app, builds and starts the task again).
 
 ## End-to-end smoke test
 Runs the real sample files through the running app over HTTP, against a throwaway `fuel_validator_e2e` database
@@ -54,6 +54,10 @@ Runs the real sample files through the running app over HTTP, against a throwawa
 ```
 DATABASE_URL=<…/fuel_validator_e2e…> BASE_URL=http://127.0.0.1:3092 npx tsx scripts/e2e-smoke.ts
 ```
+
+## Browser smoke test
+Drives Chrome through sign-in, uploads, invoice review, a batch run and export (`scripts/ui-smoke.mjs`; needs the
+sample data and a throwaway `*_ui_e2e` database; see the header of the script).
 
 ## How validation works (summary)
 1. Transactions are dated by the export profile's timestamp (RPS: *Dispensed At*), mapped depot → site and fleet
