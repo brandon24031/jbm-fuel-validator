@@ -37,14 +37,15 @@ delete the file afterwards.
 
 ## Production on this server
 - URL: https://autoforce.fuel-transactions.ngrok.app (its own ngrok agent; config with the authtoken lives in
-  `C:FuelValidatorsecrets
-grok.yml`, outside the repo). The app listens on 127.0.0.1:3060 only.
-- `opsBuild-FuelValidator.ps1`: npm ci, migrate deploy, build, copy static assets into `.nextstandalone`.
-- `opsStart-FuelValidator.ps1`: loads `.env`, runs the standalone server + tunnel, restarts either if it exits.
-  Logs: `C:FuelValidatorlogs`.
-- `opsBackup-FuelValidator.ps1`: pg_dump (verified with pg_restore --list) + mirror of stored files to
-  `C:FuelValidatorackups`, 30 days kept. Restore: `pg_restore --clean --if-exists -d <url> <dump>`.
-- `opsInstall-FuelValidatorTasks.ps1`: registers the boot task and the 02:15 backup task (run once as Administrator).
+  `C:\FuelValidator\secrets\ngrok.yml`, outside the repo). The app listens on 127.0.0.1:3060 only.
+- `ops\Build-FuelValidator.ps1`: stops the app, npm ci, migrate deploy, build, copies static assets into
+  `.next\standalone`, starts the task again.
+- `ops\Start-FuelValidator.ps1`: loads `.env`, runs the standalone server + tunnel, restarts either if it exits.
+  Logs: `C:\FuelValidator\logs`.
+- `ops\Stop-FuelValidator.ps1`: stops the task, the app and this app's own ngrok agent (other agents untouched).
+- `ops\Backup-FuelValidator.ps1`: pg_dump (verified with pg_restore --list) + mirror of stored files to
+  `C:\FuelValidator\backups`, 30 days kept. Restore: `pg_restore --clean --if-exists -d <url> <dump>`.
+- `ops\Install-FuelValidatorTasks.ps1`: registers the boot task and the 02:15 backup task (run once as Administrator).
 - `.env` also needs `PUBLIC_HOST` (public host name, used for the server-action origin check) at build time.
   To update: `git pull`, then run `ops\Build-FuelValidator.ps1` (it stops the app, builds and starts the task again).
 
