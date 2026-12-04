@@ -7,7 +7,8 @@ import { invoiceToDomain } from "@/lib/server/convert";
 import { resolveInvoice } from "@/lib/reconcile/resolve";
 import { checkInvoiceArithmetic } from "@/lib/ingest/invoice/checks";
 import { Card, PageHeader, dt, StatusBadge, fmtL, fmtR, fmtNum, Badge } from "@/components/ui";
-import { reviewInvoiceAction } from "@/app/actions/invoices";
+import { reviewInvoiceAction, rerunCrossCheckAction } from "@/app/actions/invoices";
+import type { CrossCheckRecord } from "@/lib/server/crosscheck";
 
 export default async function InvoiceDetail({ params }: { params: Promise<{ id: string }> }) {
   const user = await requirePagePermission("reports.view");
@@ -24,6 +25,7 @@ export default async function InvoiceDetail({ params }: { params: Promise<{ id: 
   const name = (list: { id: string; name: string }[], i: string | null) => (i ? (list.find((x) => x.id === i)?.name ?? i) : "—");
   const canReview = user.permissions.has("invoices.review") && (inv.reviewStatus === "PENDING" || inv.reviewStatus === "CONFIRMED");
   const activeOthers = versions.filter((v) => v.reviewStatus === "PENDING" || v.reviewStatus === "CONFIRMED");
+  const cc = inv.crossCheck as CrossCheckRecord | null;
   const pdfUrl = inv.importFileId ? `/api/files/${inv.importFileId}#page=${inv.sourcePages[0] ?? 1}` : null;
 
   return (
@@ -67,6 +69,30 @@ export default async function InvoiceDetail({ params }: { params: Promise<{ id: 
               </tfoot>
             </table>
           </Card>
+          <Card title="Independent AI read">
+            <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
+              <StatusBadge status={inv.crossCheckStatus} />
+              {cc?.model && <span className="text-slate-600">{cc.model}</span>}
+              {cc?.at && <span className="text-slate-500">{dt(new Date(cc.at))}</span>}
+              {!!cc?.attempts && <span className="text-slate-500">attempt {cc.attempts}</span>}
+            </div>
+            {inv.crossCheckStatus === "AGREED" && <p className="text-sm text-green-800">The AI read the PDF on its own, without seeing these figures, and every field agrees.</p>}
+            {inv.crossCheckStatus === "PENDING" && <p className="text-sm text-amber-800">Queued: the AI will read the PDF on its own and compare every field.{cc?.error ? ` Last attempt failed: ${cc.error}` : ""}</p>}
+            {inv.crossCheckStatus === "FAILED" && <p className="text-sm text-red-800">The AI read could not be completed: {cc?.error}. Check the figures against the PDF yourself, or run it again.</p>}
+            {inv.crossCheckStatus === "SKIPPED" && <p className="text-sm text-slate-600">Not cross-checked ({inv.importFileId ? "the cross-check was switched off when this invoice was stored" : "no PDF"}).</p>}
+            {inv.crossCheckStatus === "DISAGREED" && (
+              <>
+                <p className="mb-2 text-sm text-red-800">The AI read the PDF differently. Check these fields against the PDF before confirming; a note is required to confirm.</p>
+                <table className="data">
+                  <thead><tr><th>Field</th><th>Stored (used in batches)</th><th>AI read</th></tr></thead>
+                  <tbody>{(cc?.differences ?? []).map((d, i) => <tr key={i}><td>{d.field}</td><td className="font-medium">{d.stored}</td><td className="text-red-800">{d.ai}</td></tr>)}</tbody>
+                </table>
+              </>
+            )}
+            {inv.importFileId && user.permissions.has("invoices.review") && inv.crossCheckStatus !== "PENDING" && (inv.reviewStatus === "PENDING" || inv.reviewStatus === "CONFIRMED") && (
+              <form action={rerunCrossCheckAction} className="mt-3"><input type="hidden" name="id" value={inv.id} /><button className="btn btn-secondary btn-sm">Run the AI read again</button></form>
+            )}
+          </Card>
           <Card title="Checks">
             {issues.length === 0 && arithmetic.length === 0 ? (
               <p className="text-sm text-green-800">All arithmetic checks pass: quantity × price = line totals, lines add up to the totals, VAT is consistent.</p>
@@ -105,7 +131,7 @@ export default async function InvoiceDetail({ params }: { params: Promise<{ id: 
               <form action={reviewInvoiceAction} className="space-y-3">
                 <input type="hidden" name="id" value={inv.id} />
                 <div>
-                  <label className="label">Note (required to reject, to replace other versions, or to accept an invoice that fails a check)</label>
+                  <label className="label">Note (required to reject, to replace other versions, or to accept an invoice that fails a check or that the AI read did not agree with)</label>
                   <textarea name="note" className="input w-full" rows={2} />
                 </div>
                 <div className="flex flex-wrap gap-2">

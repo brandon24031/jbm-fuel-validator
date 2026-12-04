@@ -58,25 +58,39 @@ export const OcrResultSchema = z.object({
 });
 export type OcrResult = z.infer<typeof OcrResultSchema>;
 
-async function extractPage(pdf: Uint8Array, pageNumber: number): Promise<Uint8Array> {
+async function extractPages(pdf: Uint8Array, pageNumbers: number[]): Promise<Uint8Array> {
   const src = await PDFDocument.load(pdf, { ignoreEncryption: true });
   const out = await PDFDocument.create();
-  const [page] = await out.copyPages(src, [pageNumber - 1]);
-  out.addPage(page!);
+  const pages = await out.copyPages(src, pageNumbers.map((n) => n - 1));
+  for (const page of pages) out.addPage(page);
   return out.save();
 }
 
-/** Send one PDF page to OpenRouter and return the structured, validated extraction plus the raw response. */
-export async function ocrInvoicePage(pdf: Uint8Array, pageNumber: number): Promise<{ result: OcrResult; raw: unknown; model: string }> {
+export type AiReadPurpose = "ocr" | "crosscheck";
+
+/**
+ * Send invoice PDF page(s) to OpenRouter and return the structured, validated
+ * extraction plus the raw response. The model is never shown what the text
+ * parser read, so a cross-check is a genuinely independent second read.
+ */
+export async function aiReadInvoicePages(
+  pdf: Uint8Array,
+  pageNumbers: number[],
+  purpose: AiReadPurpose,
+): Promise<{ result: OcrResult; raw: unknown; model: string }> {
   const s = await getSetting("ocr");
-  if (!s.enabled) throw new Error("AI OCR is switched off in Settings");
-  if (!s.model) throw new Error("No OpenRouter model is configured in Settings");
+  if (purpose === "ocr" && !s.enabled) throw new Error("AI OCR is switched off in Settings");
+  if (purpose === "crosscheck" && !s.crossCheckEnabled) throw new Error("The AI cross-check is switched off in Settings");
+  const model = purpose === "crosscheck" ? s.crossCheckModel || s.model : s.model;
+  if (!model) throw new Error("No OpenRouter model is configured in Settings");
   if (!s.apiKeyEncrypted) throw new Error("No OpenRouter API key is configured in Settings");
+  if (!pageNumbers.length) throw new Error("No PDF page to read");
   const apiKey = decryptSecret(s.apiKeyEncrypted);
-  const page = await extractPage(pdf, pageNumber);
+  const doc = await extractPages(pdf, pageNumbers);
+  const label = pageNumbers.length === 1 ? `page-${pageNumbers[0]}` : `pages-${pageNumbers.join("-")}`;
 
   const body = {
-    model: s.model,
+    model,
     temperature: 0,
     messages: [
       {
@@ -85,11 +99,12 @@ export async function ocrInvoicePage(pdf: Uint8Array, pageNumber: number): Promi
           {
             type: "text",
             text:
-              "Extract every tax invoice on this page. Copy values exactly as printed; never calculate, round or guess. " +
+              "Extract every tax invoice in this document. An invoice may continue over several pages: return it once, with all of its lines in order. " +
+              "Copy values exactly as printed; never calculate, round or guess. " +
               "Numbers: digits and decimal point only. Dates: convert DD/MM/YYYY to YYYY-MM-DD. " +
               "If a value is not printed, use an empty string (or 0 for discount/VAT percentages when the column is blank).",
           },
-          { type: "file", file: { filename: `page-${pageNumber}.pdf`, file_data: `data:application/pdf;base64,${Buffer.from(page).toString("base64")}` } },
+          { type: "file", file: { filename: `${label}.pdf`, file_data: `data:application/pdf;base64,${Buffer.from(doc).toString("base64")}` } },
         ],
       },
     ],
@@ -122,6 +137,11 @@ export async function ocrInvoicePage(pdf: Uint8Array, pageNumber: number): Promi
     throw new Error("The AI response was not valid JSON");
   }
   const result = OcrResultSchema.parse(parsed);
-  if (!result.invoices.length) throw new Error("The AI found no invoice on this page");
-  return { result, raw, model: s.model };
+  if (!result.invoices.length) throw new Error("The AI found no invoice in the document");
+  return { result, raw, model };
+}
+
+/** Read one unreadable page (OCR fallback). */
+export function ocrInvoicePage(pdf: Uint8Array, pageNumber: number) {
+  return aiReadInvoicePages(pdf, [pageNumber], "ocr");
 }

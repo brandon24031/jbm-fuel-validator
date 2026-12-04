@@ -4,6 +4,20 @@ import { requirePermission } from "@/lib/server/auth";
 import { redirect } from "next/navigation";
 import { act, str, flash, errorMessage } from "@/lib/server/action";
 import { reviewInvoice, createInvoiceFromInput } from "@/lib/server/services/invoices";
+import { requeueCrossCheck } from "@/lib/server/crosscheck";
+import { audit } from "@/lib/server/audit";
+
+export async function rerunCrossCheckAction(fd: FormData) {
+  const id = str(fd, "id");
+  await act(
+    async () => {
+      const user = await requirePermission("invoices.review");
+      await requeueCrossCheck(id);
+      await audit(user, "INVOICE_CROSSCHECK_REQUESTED", "Invoice", id);
+    },
+    { ok: "The independent AI read has been queued; refresh in a minute", to: `/invoices/${id}` },
+  );
+}
 
 export async function reviewInvoiceAction(fd: FormData) {
   const id = str(fd, "id");

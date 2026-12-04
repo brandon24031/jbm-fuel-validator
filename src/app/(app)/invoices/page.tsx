@@ -73,7 +73,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
         {invoices.length === 0 ? <Empty>No invoices.</Empty> : (
           <div className="max-h-[70vh] overflow-auto">
             <table className="data">
-              <thead><tr><th>Number</th><th>Date</th><th>Supplier</th><th>Reference</th><th>Customer</th><th className="num">Litres</th><th className="num">Price</th><th className="num">Total (incl.)</th><th>Method</th><th>Status</th><th>Checks</th></tr></thead>
+              <thead><tr><th>Number</th><th>Date</th><th>Supplier</th><th>Reference</th><th>Customer</th><th className="num">Litres</th><th className="num">Price</th><th className="num">Total (incl.)</th><th>Method</th><th>Status</th><th>Checks</th><th>AI read</th></tr></thead>
               <tbody>
                 {invoices.map((i) => {
                   const issues = (i.checkIssues as { code: string }[]).length;
@@ -90,6 +90,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
                       <td>{i.extractionMethod}</td>
                       <td><StatusBadge status={i.reviewStatus} /></td>
                       <td>{issues ? <Badge tone="red">{issues}</Badge> : <Badge tone="green">OK</Badge>}</td>
+                      <td><StatusBadge status={i.crossCheckStatus} /></td>
                     </tr>
                   );
                 })}

@@ -9,6 +9,7 @@ import { getSetting } from "../settings";
 import { sha256Hex, storeFile } from "../storage";
 import { audit, type Actor } from "../audit";
 import { invoiceToDomain, toDb } from "../convert";
+import { initialCrossCheckStatus, kickCrossCheck } from "../crosscheck";
 
 export type StoredCheckIssue = InvoiceCheckIssue | { code: "VERSION_CONFLICT"; message: string; otherInvoiceIds: string[] };
 
@@ -28,7 +29,7 @@ export function invoiceFingerprint(inv: Pick<Invoice, "date" | "customerName" | 
   return JSON.stringify([inv.date, inv.customerName.toUpperCase().trim(), fixed(inv.grandTotal), inv.lines.map((l) => [fixed(l.quantity), fixed(l.unitPrice), fixed(l.exclTotal)])]);
 }
 
-async function existingVersions(number: string, supplierName: string, supplierVat: string | null) {
+export async function existingVersions(number: string, supplierName: string, supplierVat: string | null) {
   const rows = await prisma.invoice.findMany({
     where: {
       number,
@@ -62,6 +63,8 @@ export async function importInvoicePdf(data: Uint8Array, fileName: string, actor
   const templates = await loadTemplates();
   const parsed = await parseInvoicePdf(data, fileName, templates);
   const { autoConfirmTextInvoices } = await getSetting("validation");
+  // With the cross-check on, nothing is confirmed here: the worker confirms once the independent AI read agrees.
+  const crossCheckStatus = await initialCrossCheckStatus(true);
   const storedPath = await storeFile(data, sha, ".pdf");
 
   const outcome: InvoiceImportOutcome = { ok: true, fileName, pages: parsed.pages.length, created: [], identicalAlreadyStored: [], failedPages: parsed.pages.filter((p) => p.status !== "PARSED") };
@@ -96,7 +99,7 @@ export async function importInvoicePdf(data: Uint8Array, fileName: string, actor
         otherInvoiceIds: versions.map((v) => v.id),
       });
     }
-    const autoConfirm = autoConfirmTextInvoices && issues.length === 0;
+    const autoConfirm = autoConfirmTextInvoices && issues.length === 0 && crossCheckStatus === "SKIPPED";
     const created = await prisma.invoice.create({
       data: {
         importFileId: file.id,
@@ -119,6 +122,7 @@ export async function importInvoicePdf(data: Uint8Array, fileName: string, actor
         extractionMethod: "TEXT",
         reviewStatus: autoConfirm ? "CONFIRMED" : "PENDING",
         checkIssues: issues as object[],
+        crossCheckStatus,
         reviewedBy: autoConfirm ? "system (text extraction passed all checks)" : null,
         reviewedAt: autoConfirm ? new Date() : null,
         lines: {
@@ -152,6 +156,7 @@ export async function importInvoicePdf(data: Uint8Array, fileName: string, actor
     identicalAlreadyStored: outcome.identicalAlreadyStored,
     failedPages: outcome.failedPages.map((p) => p.pageNumber),
   });
+  if (crossCheckStatus === "PENDING" && outcome.created.length) kickCrossCheck();
   return outcome;
 }
 
@@ -168,6 +173,10 @@ export async function reviewInvoice(id: string, action: "CONFIRM" | "REJECT" | "
   const domain = invoiceToDomain(inv);
   const arithmetic = checkInvoiceArithmetic(domain);
   if (arithmetic.length && !note.trim()) throw new Error("This invoice fails its arithmetic checks; a note explaining why it is accepted is required");
+  if (inv.crossCheckStatus !== "AGREED" && inv.crossCheckStatus !== "SKIPPED" && !note.trim()) {
+    const why = inv.crossCheckStatus === "DISAGREED" ? "disagrees with these figures" : inv.crossCheckStatus === "FAILED" ? "could not be completed" : "has not finished yet";
+    throw new Error(`The independent AI read of this invoice ${why}; a note explaining why it is accepted is required`);
+  }
   const issues = (inv.checkIssues as StoredCheckIssue[]) ?? [];
   const conflict = issues.find((i): i is Extract<StoredCheckIssue, { code: "VERSION_CONFLICT" }> => i.code === "VERSION_CONFLICT");
   const others = await existingVersions(inv.number, inv.supplierName, inv.supplierVatNumber);
@@ -247,8 +256,10 @@ export async function createInvoiceFromInput(input: ManualInvoiceInput, actor: A
   if (versions.length) {
     issues.push({ code: "VERSION_CONFLICT", message: `Invoice ${input.number} already exists`, otherInvoiceIds: versions.map((v) => v.id) });
   }
+  const crossCheckStatus = await initialCrossCheckStatus(!!input.importFileId && input.sourcePages.length > 0);
   const created = await prisma.invoice.create({
     data: {
+      crossCheckStatus,
       importFileId: input.importFileId,
       number: input.number,
       documentTitle: "TAX INVOICE",
@@ -274,5 +285,6 @@ export async function createInvoiceFromInput(input: ManualInvoiceInput, actor: A
     await prisma.invoicePageFailure.update({ where: { id: input.pageFailureId }, data: { resolved: true, invoiceId: created.id } });
   }
   await audit(actor, input.method === "AI" ? "INVOICE_AI_EXTRACTED" : "INVOICE_MANUAL_ENTRY", "Invoice", created.id, { number: input.number, issues: issues.length });
+  if (crossCheckStatus === "PENDING") kickCrossCheck();
   return { id: created.id, issues };
 }

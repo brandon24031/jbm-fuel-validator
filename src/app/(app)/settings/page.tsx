@@ -57,7 +57,7 @@ export default async function SettingsPage() {
           <div className="md:col-span-3"><button className="btn">Save storage settings</button></div>
         </form>
       </Card>
-      <Card title="AI OCR (OpenRouter)">
+      <Card title="AI (OpenRouter)">
         <form id="ocr" action={saveSettingsAction} className="grid max-w-4xl gap-4 md:grid-cols-3">
           <input type="hidden" name="_key" value="ocr" />
           <div className="md:col-span-3"><label className="flex items-center gap-2 text-sm"><input type="checkbox" name="enabled" defaultChecked={ocr.enabled} /> Enable AI extraction for invoice pages the PDF text reader cannot read</label></div>
@@ -67,9 +67,11 @@ export default async function SettingsPage() {
           </Field>
           <Field label="API key" help={ocr.apiKeyEncrypted ? "A key is stored (encrypted). Leave blank to keep it." : "No key stored."}><input name="apiKey" type="password" autoComplete="off" className="input w-full" /></Field>
           <Field label="Timeout (seconds)"><input name="timeoutSeconds" type="number" className="input w-full" defaultValue={ocr.timeoutSeconds} /></Field>
+          <div className="md:col-span-3"><label className="flex items-center gap-2 text-sm"><input type="checkbox" name="crossCheckEnabled" defaultChecked={ocr.crossCheckEnabled} /> Independent AI cross-check of every invoice: the AI re-reads each PDF without seeing the stored figures; invoices are only auto-confirmed when every field agrees</label></div>
+          <Field label="Cross-check model" help="Leave blank to use the model above. A different model makes a shared misreading less likely."><input name="crossCheckModel" className="input w-full" defaultValue={ocr.crossCheckModel} /></Field>
           {ocr.apiKeyEncrypted && <Field label="Remove key"><label className="flex items-center gap-2 text-sm"><input type="checkbox" name="_clearKey" /> Delete the stored key</label></Field>}
-          <p className="text-xs text-slate-500 md:col-span-3">AI results are never used directly: every AI-extracted invoice is held for a person to check against the PDF and confirm.</p>
-          <div className="md:col-span-3"><button className="btn">Save OCR settings</button></div>
+          <p className="text-xs text-slate-500 md:col-span-3">AI results are never used directly: every AI-extracted invoice is held for a person to check against the PDF and confirm. The cross-check can only hold an invoice back or re-open it; it never changes a figure.</p>
+          <div className="md:col-span-3"><button className="btn">Save AI settings</button></div>
         </form>
       </Card>
     </>

@@ -6,6 +6,7 @@ import { reconcile, type BatchResult } from "@/lib/reconcile/engine";
 import { DEFAULT_SETTINGS, SEED_REFERENCE } from "@/lib/reference/seed";
 import { RPS_PROFILE, FMS_PROFILE } from "@/lib/ingest/csv/profiles";
 import type { FuelTransaction, Invoice } from "@/lib/domain/types";
+import { resultHash } from "@/lib/reconcile/fingerprint";
 import { HAS_SAMPLE, loadSampleInvoices, loadSampleTransactions } from "./helpers";
 
 let txns: FuelTransaction[];
@@ -115,6 +116,14 @@ describe.skipIf(!HAS_SAMPLE)("golden: 26/11/2026", () => {
 });
 
 describe.skipIf(!HAS_SAMPLE)("golden: whole sample", () => {
+  it("gives exactly the same result whatever order the transactions and invoices arrive in", () => {
+    for (const [from, to] of [["2026-11-18", "2026-11-25"], ["2026-11-26", "2026-12-01"]] as const) {
+      const a = run(from, to);
+      const b = reconcile({ period: { from, to }, transactions: [...txns].reverse(), invoices: [...invoices].reverse(), reference: SEED_REFERENCE, settings: DEFAULT_SETTINGS });
+      expect(resultHash(b)).toBe(resultHash(a));
+    }
+  });
+
   it("26/11-01/12: integrity holds; days without invoices are un-invoiced, never silently matched", () => {
     const r = run("2026-11-26", "2026-12-01");
     expect(r.integrity).toEqual({ ok: true, failures: [] });

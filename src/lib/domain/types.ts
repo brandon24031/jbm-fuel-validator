@@ -173,4 +173,8 @@ export interface Invoice {
   sourceFile: string;
   sourcePages: number[];
   extractionMethod: ExtractionMethod;
+  /** Result of the independent AI read of the PDF (absent = not tracked, e.g. in tests). */
+  crossCheckStatus?: CrossCheckStatus;
 }
+
+export type CrossCheckStatus = "PENDING" | "AGREED" | "DISAGREED" | "FAILED" | "SKIPPED";

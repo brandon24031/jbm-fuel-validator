@@ -46,6 +46,8 @@ const STATUS_TONE: Record<string, keyof typeof TONES> = {
   ACCEPTED: "green",
   FIXED: "green",
   PASSED: "green",
+  AGREED: "green",
+  DISAGREED: "red",
   PENDING: "amber",
   IN_REVIEW: "amber",
   UNINVOICED: "amber",

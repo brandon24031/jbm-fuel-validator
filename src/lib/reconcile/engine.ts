@@ -94,7 +94,8 @@ export type ExceptionCode =
   | "INVOICE_DATE_MISMATCH"
   | "CONTRACT_PRICE_MISMATCH"
   | "NO_CONTRACT_PRICE"
-  | "UNCATEGORISED_TRANSACTION";
+  | "UNCATEGORISED_TRANSACTION"
+  | "INVOICE_NOT_CROSS_CHECKED";
 
 export interface BatchException {
   code: ExceptionCode;
@@ -160,7 +161,16 @@ interface LineRef {
   line: InvoiceLine;
 }
 
-export function reconcile(input: ReconcileInput): BatchResult {
+export function reconcile(rawInput: ReconcileInput): BatchResult {
+  // Fix the processing order so the result never depends on the order rows arrive in
+  // (e.g. which of two identical invoice copies is counted). Proven by the reversed
+  // second run in runBatch and by the golden test.
+  const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+  const input: ReconcileInput = {
+    ...rawInput,
+    transactions: [...rawInput.transactions].sort((a, b) => cmp(a.id, b.id) || cmp(a.sourceFile, b.sourceFile) || a.sourceRow - b.sourceRow),
+    invoices: [...rawInput.invoices].sort((a, b) => cmp(a.id, b.id)),
+  };
   const { period, reference: ref, settings } = input;
   const exceptions: BatchException[] = [];
   const excluded: { transactionId: string; reason: string }[] = [];
@@ -330,6 +340,16 @@ export function reconcile(input: ReconcileInput): BatchResult {
     const r = invResolution.get(inv.id)!;
     for (const issue of checkInvoiceArithmetic(inv, settings.roundingMode)) {
       exceptions.push({ code: "INVOICE_ARITHMETIC", severity: "ERROR", message: `Invoice ${inv.number}: ${issue.message}`, invoiceId: inv.id, holdsRecords: false });
+    }
+    if (inv.crossCheckStatus && inv.crossCheckStatus !== "AGREED" && inv.crossCheckStatus !== "SKIPPED") {
+      const what = inv.crossCheckStatus === "DISAGREED" ? "disagrees with the stored figures" : inv.crossCheckStatus === "FAILED" ? "could not be completed" : "has not finished yet";
+      exceptions.push({
+        code: "INVOICE_NOT_CROSS_CHECKED",
+        severity: "WARNING",
+        message: `Invoice ${inv.number}: the independent AI read of the PDF ${what}; the invoice was confirmed by a person`,
+        invoiceId: inv.id,
+        holdsRecords: false,
+      });
     }
     if (!r.ok) {
       exceptions.push({

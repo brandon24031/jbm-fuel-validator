@@ -7,7 +7,7 @@ import { audit } from "@/lib/server/audit";
 
 const BOOLEAN_FIELDS: Record<string, string[]> = {
   validation: ["allowSelfApproval", "autoConfirmTextInvoices"],
-  ocr: ["enabled"],
+  ocr: ["enabled", "crossCheckEnabled"],
 };
 
 export async function saveSettingsAction(fd: FormData) {

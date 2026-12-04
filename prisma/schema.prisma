@@ -249,6 +249,15 @@ enum ExtractionMethod {
   MANUAL
 }
 
+/// Independent AI read of the invoice PDF, compared field by field with the stored invoice.
+enum CrossCheckStatus {
+  PENDING
+  AGREED
+  DISAGREED
+  FAILED
+  SKIPPED
+}
+
 enum ReviewStatus {
   PENDING
   CONFIRMED
@@ -285,11 +294,15 @@ model Invoice {
   reviewedBy        String?
   reviewedAt        DateTime?
   reviewNote        String?
+  crossCheckStatus  CrossCheckStatus @default(SKIPPED)
+  /// { model, at, attempts, differences: [{ field, stored, ai }], error? }
+  crossCheck        Json?
   lines             InvoiceLine[]
   createdAt         DateTime         @default(now())
 
   @@index([number])
   @@index([date])
+  @@index([crossCheckStatus])
 }
 
 model InvoiceLine {
@@ -345,6 +358,8 @@ model ValidationBatch {
   totals            Json
   integrity         Json
   integrityOk       Boolean
+  /// SHA-256 of the full engine result; recomputed at approval to prove the inputs have not changed.
+  resultHash        String?
   runById           String
   runBy             String
   runAt             DateTime         @default(now())

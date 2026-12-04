@@ -37,6 +37,10 @@ export const SETTING_SCHEMAS = {
     apiKeyEncrypted: z.string().default(""),
     timeoutSeconds: z.coerce.number().int().min(10).max(600).default(120),
     maxPagesPerRun: z.coerce.number().int().min(1).max(200).default(20),
+    /** Independently re-read EVERY invoice PDF with AI and compare field by field with the stored invoice. */
+    crossCheckEnabled: z.boolean().default(true),
+    /** Model for the cross-check; empty = same as the OCR model. A different model makes shared mistakes less likely. */
+    crossCheckModel: z.string().default(""),
   }),
 } as const;
 

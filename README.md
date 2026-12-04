@@ -6,7 +6,7 @@ import history, review queues, versioned validation batches, approval, a fuel sp
 
 ## Stack
 Next.js 16 (App Router) · Prisma 7 on PostgreSQL 18 (local service `postgresql-x64-18`) · decimal.js for all
-money and litres (no floating point) · pdf.js text extraction · optional OpenRouter AI OCR · exceljs.
+money and litres (no floating point) · pdf.js text extraction · OpenRouter AI (OCR fallback + independent cross-check of every invoice) · exceljs.
 
 ## Configuration (`.env`, not committed)
 | Variable | Purpose |
@@ -15,6 +15,7 @@ money and litres (no floating point) · pdf.js text extraction · optional OpenR
 | `FILE_STORAGE_PATH` | Default folder for uploaded originals (also editable in Settings) |
 | `APP_SECRET` | 32-byte base64 key used to encrypt the OpenRouter API key at rest |
 | `COOKIE_SECURE` | `true` when served over HTTPS |
+| `CROSSCHECK_WORKER` | `off` disables the background AI cross-check worker in this process (e.g. a dev server on the production database) |
 
 Everything else (tolerances, rounding, lockout, OCR model, suppliers, sites, accounts, depot mappings,
 contract prices, fuel categories/rules, export profiles, invoice templates) is edited in the app and audited.
@@ -67,9 +68,26 @@ sample data and a throwaway `*_ui_e2e` database; see the header of the script).
 3. Status per group: MATCHED, QTY/PRICE/AMOUNT_VARIANCE, UNINVOICED, NO_TRANSACTIONS. Suggestions (date-field,
    subset-sum, misbilled account) never change figures.
 4. Integrity assertions: every transaction and invoice line is accounted for exactly once and totals tie to detail.
-   A failing batch cannot be approved.
-5. Every non-match and every error exception needs a resolution note; another user approves (configurable);
+   Every run is repeated with the inputs in reverse order and must give the identical result; the saved batch is
+   read back and compared field by field. A failing batch cannot be approved.
+5. Fuel split: every transaction must be placed by an explicit category rule. Anything no rule matches is
+   *Uncategorised*, which cannot be accepted with a note: add a rule and re-run.
+6. At approval the batch is recalculated from the current data; if anything changed since the run (invoice
+   confirmed/re-opened/replaced, new transactions, edited rules or settings) approval is refused until it is
+   re-run. Invoices still pending review in the period also block approval.
+7. Every non-match and every error exception needs a resolution note; another user approves (configurable);
    approved batches are locked; re-runs create a new version. Exports are built from the stored batch.
 
 Supplier re-issues (same invoice number, different contents) are held as version conflicts: none is used
 until a reviewer marks which version replaces the others.
+
+### Independent AI cross-check (v2)
+A background worker sends every stored invoice's PDF page(s) to the AI, which reads it **without seeing what the
+text parser read**. Number, date, reference, customer, supplier VAT number, grand total and every line field are
+compared. Rule: *the AI can add doubt, never remove it*: it never changes a figure.
+- AGREED: a text-read invoice that passes every check is auto-confirmed (only now; never before the AI agrees).
+- DISAGREED: the invoice stays pending with the differing fields side by side; confirming needs a note. An invoice
+  the system had already confirmed is re-opened.
+- FAILED (3 attempts): held for a person; a system-confirmed invoice is re-opened.
+Person-confirmed invoices the AI did not agree with appear as a warning in every batch that uses them.
+Settings → AI: switch, and an optional separate cross-check model (a different model makes shared misreads less likely).

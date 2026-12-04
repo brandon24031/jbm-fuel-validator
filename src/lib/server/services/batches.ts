@@ -7,6 +7,7 @@ import { loadReferenceData, snapshotReference } from "../reference";
 import { getSetting, toValidationSettings } from "../settings";
 import { audit, type Actor } from "../audit";
 import { invoiceToDomain, toDb, toDbOrNull, txnToDomain } from "../convert";
+import { canonicalJson, resultHash } from "@/lib/reconcile/fingerprint";
 
 export interface RunBatchInput {
   name: string;
@@ -27,9 +28,10 @@ function shiftDate(d: string, days: number): string {
 
 const jsonSafe = (v: unknown) => JSON.parse(JSON.stringify(v, (_k, x) => (x instanceof Decimal ? x.toFixed() : x)));
 
-export async function runBatch(input: RunBatchInput, actor: Actor): Promise<string> {
-  if (!ISO.test(input.periodFrom) || !ISO.test(input.periodTo)) throw new Error("Dates must be YYYY-MM-DD");
-  if (input.periodFrom > input.periodTo) throw new Error("The period start is after the period end");
+type BatchParams = Pick<RunBatchInput, "periodFrom" | "periodTo" | "supplierIds" | "siteIds">;
+
+/** Load everything the engine needs from the database and run it. */
+async function computeBatch(input: BatchParams) {
 
   const validation = await getSetting("validation");
   const settings = toValidationSettings(validation);
@@ -55,14 +57,30 @@ export async function runBatch(input: RunBatchInput, actor: Actor): Promise<stri
   const coverage = await prisma.fuelTransaction.groupBy({ by: ["profileCode"], _min: { businessDate: true }, _max: { businessDate: true } });
   const transactions = [...txRows, ...altRows].map(txnToDomain);
   const invoices = invRows.map(invoiceToDomain);
-  const result: BatchResult = reconcile({
+  const engineInput = {
     period: { from: input.periodFrom, to: input.periodTo },
     scope: { supplierIds: input.supplierIds, siteIds: input.siteIds },
     transactions,
     invoices,
     reference,
     settings,
-  });
+  };
+  const result: BatchResult = reconcile(engineInput);
+  return { validation, reference, txRows, altRows, invRows, pendingInvoices, coverage, transactions, invoices, engineInput, result };
+}
+
+export async function runBatch(input: RunBatchInput, actor: Actor): Promise<string> {
+  if (!ISO.test(input.periodFrom) || !ISO.test(input.periodTo)) throw new Error("Dates must be YYYY-MM-DD");
+  if (input.periodFrom > input.periodTo) throw new Error("The period start is after the period end");
+  const { validation, reference, txRows, altRows, invRows, pendingInvoices, coverage, transactions, invoices, engineInput, result } = await computeBatch(input);
+
+  // Self-check 1: the same inputs in a different order must give exactly the same result.
+  const hash = resultHash(result);
+  const reversed = reconcile({ ...engineInput, transactions: [...engineInput.transactions].reverse(), invoices: [...engineInput.invoices].reverse() });
+  if (resultHash(reversed) !== hash) {
+    result.integrity.failures.push("Running the same data in a different order gave a different result; the result cannot be trusted");
+    result.integrity.ok = false;
+  }
 
   const supplierName = new Map(reference.suppliers.map((s) => [s.id, s.name]));
   const siteName = new Map(reference.sites.map((s) => [s.id, s.name]));
@@ -100,6 +118,7 @@ export async function runBatch(input: RunBatchInput, actor: Actor): Promise<stri
           totals: jsonSafe(result.totals),
           integrity: result.integrity,
           integrityOk: result.integrity.ok,
+          resultHash: hash,
           runById: actor.id,
           runBy: actor.username,
         },
@@ -192,6 +211,14 @@ export async function runBatch(input: RunBatchInput, actor: Actor): Promise<stri
     { timeout: 120_000 },
   );
 
+  // Self-check 2: what was saved must equal what was calculated.
+  const saveFailures = await verifyStored(batch.id, result);
+  if (saveFailures.length) {
+    result.integrity.failures.push(...saveFailures);
+    result.integrity.ok = false;
+    await prisma.validationBatch.update({ where: { id: batch.id }, data: { integrity: result.integrity, integrityOk: false } });
+  }
+
   await audit(actor, "BATCH_RUN", "ValidationBatch", batch.id, {
     number: batch.number,
     period: `${input.periodFrom}..${input.periodTo}`,
@@ -202,6 +229,46 @@ export async function runBatch(input: RunBatchInput, actor: Actor): Promise<stri
     exceptions: result.exceptions.length,
   });
   return batch.id;
+}
+
+/** Read a saved batch back and compare it, field by field, with the engine result. */
+async function verifyStored(batchId: string, result: BatchResult): Promise<string[]> {
+  const failures: string[] = [];
+  const b = await prisma.validationBatch.findUniqueOrThrow({
+    where: { id: batchId },
+    include: { matches: { orderBy: { sortOrder: "asc" } }, transactions: true, exceptions: true },
+  });
+  if (canonicalJson(b.totals) !== canonicalJson(result.totals)) failures.push("Saved totals differ from the calculated totals");
+  if (b.matches.length !== result.matches.length) failures.push(`Saved ${b.matches.length} groups but calculated ${result.matches.length}`);
+  const decFields = ["transactionLitres", "transactionUnitPrice", "transactionAmountSum", "expectedAmount", "invoiceQuantity", "invoiceUnitPrice", "invoiceDiscountPercent", "invoiceExclTotal", "invoiceInclTotal", "contractPrice", "litreVariance", "amountVariance"] as const;
+  result.matches.forEach((m, i) => {
+    const row = b.matches[i];
+    if (!row) return;
+    const bad: string[] = [];
+    if (row.key !== m.key || row.status !== m.status || row.transactionCount !== m.transactionCount || row.invoiceLineId !== m.invoiceLineId) bad.push("identity/status");
+    for (const f of decFields) {
+      const want = m[f];
+      const got = row[f];
+      const same = want === null ? got === null : got !== null && new Decimal(got.toString()).eq(want);
+      if (!same) bad.push(`${f} (saved ${got?.toString() ?? "empty"}, calculated ${want?.toFixed() ?? "empty"})`);
+    }
+    if (canonicalJson(row.categorySplit) !== canonicalJson(m.categorySplit)) bad.push("fuel split");
+    if (bad.length) failures.push(`Group ${m.key} was not saved exactly: ${bad.join(", ")}`);
+  });
+  const placed = new Map(b.transactions.map((t) => [t.transactionId, t]));
+  let expectedRows = 0;
+  for (const m of result.matches) {
+    for (const id of m.transactionIds) {
+      expectedRows++;
+      const t = placed.get(id);
+      if (!t || t.matchKey !== m.key || t.categoryId !== (result.transactionCategories[id] ?? null)) failures.push(`Transaction ${id} was not saved in group ${m.key} / its category`);
+    }
+  }
+  expectedRows += result.excluded.length + result.exceptions.filter((e) => e.holdsRecords).reduce((n, e) => n + (e.transactionIds?.length ?? 0), 0);
+  if (b.transactions.length !== expectedRows) failures.push(`Saved ${b.transactions.length} transaction placements but calculated ${expectedRows}`);
+  const reviewItems = result.matches.filter((m) => m.status !== "MATCHED").length;
+  if (b.exceptions.length !== result.exceptions.length + reviewItems) failures.push(`Saved ${b.exceptions.length} exceptions but calculated ${result.exceptions.length + reviewItems}`);
+  return failures;
 }
 
 export async function rerunBatch(id: string, actor: Actor): Promise<string> {
@@ -241,6 +308,19 @@ export async function approvalCheck(batchId: string, actor: Actor): Promise<Appr
   const uncategorised = split.find((s) => s.categoryId === UNCATEGORISED)?.transactionCount ?? 0;
   if (uncategorised) reasons.push(`${uncategorised} transaction(s) match no fuel category rule (Uncategorised)`);
   if (openErrors) reasons.push(`${openErrors} error item(s) still need a resolution note (exceptions and unmatched invoices/fuel)`);
+  if (b.status === "IN_REVIEW") {
+    // Self-check 3: recalculate from today's data. Any difference means the inputs or rules changed after the run.
+    const scope = b.scope as { supplierIds?: string[]; siteIds?: string[] };
+    const now = await computeBatch({ periodFrom: b.periodFrom, periodTo: b.periodTo, supplierIds: scope.supplierIds ?? [], siteIds: scope.siteIds ?? [] });
+    if (!b.resultHash || resultHash(now.result) !== b.resultHash) {
+      reasons.push("The data or rules changed after this batch ran (for example an invoice was confirmed, re-opened or replaced, transactions were imported, or a rule or setting was edited): re-run the batch");
+    }
+    if (now.pendingInvoices) reasons.push(`${now.pendingInvoices} invoice(s) dated in this period are still pending review: confirm or reject them, then re-run`);
+    if ((await getSetting("ocr")).crossCheckEnabled) {
+      const checking = await prisma.invoice.count({ where: { reviewStatus: "CONFIRMED", crossCheckStatus: "PENDING", date: { gte: b.periodFrom, lte: b.periodTo } } });
+      if (checking) reasons.push(`The independent AI read is still running for ${checking} invoice(s) in this period`);
+    }
+  }
   if (!allowSelfApproval && b.runById === actor.id) reasons.push("You ran this batch; another user must approve it (self-approval is disabled)");
   return { canApprove: reasons.length === 0, reasons };
 }

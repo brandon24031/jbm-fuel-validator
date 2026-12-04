@@ -69,5 +69,6 @@ export function invoiceToDomain(i: DbInvoice): Invoice {
     sourceFile: i.importFile?.originalName ?? "manual entry",
     sourcePages: i.sourcePages,
     extractionMethod: i.extractionMethod,
+    crossCheckStatus: i.crossCheckStatus,
   };
 }
