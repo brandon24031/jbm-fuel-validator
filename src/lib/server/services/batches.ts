@@ -273,6 +273,9 @@ async function verifyStored(batchId: string, result: BatchResult): Promise<strin
 
 export async function rerunBatch(id: string, actor: Actor): Promise<string> {
   const b = await prisma.validationBatch.findUniqueOrThrow({ where: { id } });
+  if (b.status === "SUPERSEDED") throw new Error("This version is superseded: re-run the latest version");
+  const newer = await prisma.validationBatch.findFirst({ where: { previousId: id, status: "IN_REVIEW" } });
+  if (newer) throw new Error(`Version ${newer.version} of this batch is already in review: re-run that one`);
   const scope = b.scope as { supplierIds: string[]; siteIds: string[] };
   return runBatch({ name: b.name, periodFrom: b.periodFrom, periodTo: b.periodTo, supplierIds: scope.supplierIds ?? [], siteIds: scope.siteIds ?? [], previousId: b.id }, actor);
 }
@@ -321,16 +324,54 @@ export async function approvalCheck(batchId: string, actor: Actor): Promise<Appr
       if (checking) reasons.push(`The independent AI read is still running for ${checking} invoice(s) in this period`);
     }
   }
+  if (b.status === "IN_REVIEW") {
+    // Approved figures must never count the same fuel twice (reports add approved batches together).
+    const overlap = await approvedOverlap(batchId);
+    if (overlap.length) reasons.push(`Batch ${overlap.map((n) => "#" + n).join(", ")} is already approved for some of the same days, sites and transactions: re-run that batch instead of approving a second one`);
+  }
   if (!allowSelfApproval && b.runById === actor.id) reasons.push("You ran this batch; another user must approve it (self-approval is disabled)");
   return { canApprove: reasons.length === 0, reasons };
+}
+
+/** Earlier versions of a batch (the re-run chain), newest first. */
+async function predecessors(batchId: string): Promise<{ id: string; number: number; status: string }[]> {
+  const out: { id: string; number: number; status: string }[] = [];
+  let cur = await prisma.validationBatch.findUnique({ where: { id: batchId }, select: { previousId: true } });
+  while (cur?.previousId && !out.some((o) => o.id === cur!.previousId)) {
+    const prev = await prisma.validationBatch.findUnique({ where: { id: cur.previousId }, select: { id: true, number: true, status: true, previousId: true } });
+    if (!prev) break;
+    out.push(prev);
+    cur = prev;
+  }
+  return out;
+}
+
+/** Numbers of approved batches (other than this batch's own earlier versions) sharing a group or transaction with it. */
+async function approvedOverlap(batchId: string): Promise<number[]> {
+  const own = new Set([batchId, ...(await predecessors(batchId)).map((p) => p.id)]);
+  const [keys, txIds] = await Promise.all([
+    prisma.batchMatch.findMany({ where: { batchId }, select: { key: true } }),
+    prisma.batchTransaction.findMany({ where: { batchId }, select: { transactionId: true } }),
+  ]);
+  const approved = { status: "APPROVED" as const, id: { notIn: [...own] } };
+  const [m, t] = await Promise.all([
+    prisma.batchMatch.findMany({ where: { key: { in: keys.map((k) => k.key) }, batch: approved }, select: { batch: { select: { number: true } } }, distinct: ["batchId"] }),
+    prisma.batchTransaction.findMany({ where: { transactionId: { in: txIds.map((x) => x.transactionId) }, batch: approved }, select: { batch: { select: { number: true } } }, distinct: ["batchId"] }),
+  ]);
+  return [...new Set([...m, ...t].map((x) => x.batch.number))].sort((a, b) => a - b);
 }
 
 export async function approveBatch(batchId: string, note: string, actor: Actor) {
   const check = await approvalCheck(batchId, actor);
   if (!check.canApprove) throw new Error("Cannot approve: " + check.reasons.join("; "));
-  await prisma.validationBatch.update({
-    where: { id: batchId },
-    data: { status: "APPROVED", approvedById: actor.id, approvedBy: actor.username, approvedAt: new Date(), approvalNote: note || null },
-  });
-  await audit(actor, "BATCH_APPROVED", "ValidationBatch", batchId, { note });
+  // A re-run replaces its approved earlier version, so only one version's figures count.
+  const replaced = (await predecessors(batchId)).filter((p) => p.status === "APPROVED");
+  await prisma.$transaction([
+    prisma.validationBatch.update({
+      where: { id: batchId, status: "IN_REVIEW" },
+      data: { status: "APPROVED", approvedById: actor.id, approvedBy: actor.username, approvedAt: new Date(), approvalNote: note || null },
+    }),
+    prisma.validationBatch.updateMany({ where: { id: { in: replaced.map((r) => r.id) }, status: "APPROVED" }, data: { status: "SUPERSEDED" } }),
+  ]);
+  await audit(actor, "BATCH_APPROVED", "ValidationBatch", batchId, { note, replacesApproved: replaced.map((r) => r.number) });
 }

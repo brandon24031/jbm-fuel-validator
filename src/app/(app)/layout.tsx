@@ -11,6 +11,7 @@ const NAV: { href: string; label: string; perm: Permission }[] = [
   { href: "/imports", label: "Transaction imports", perm: "reports.view" },
   { href: "/invoices", label: "Invoices", perm: "reports.view" },
   { href: "/batches", label: "Validation batches", perm: "reports.view" },
+  { href: "/reports", label: "Reports", perm: "reports.view" },
   { href: "/settings", label: "Settings", perm: "settings.manage" },
   { href: "/reference", label: "Reference data", perm: "reference.manage" },
   { href: "/assist", label: "AI suggestions", perm: "reference.manage" },

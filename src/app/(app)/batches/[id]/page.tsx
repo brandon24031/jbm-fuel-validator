@@ -50,6 +50,9 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
             {user.permissions.has("batches.run") && b.status === "IN_REVIEW" && (
               <form action={rerunBatchAction}><input type="hidden" name="id" value={id} /><ConfirmButton className="btn btn-secondary" message="Re-run with the current transactions, invoices and settings? This creates a new version and supersedes this one.">Re-run</ConfirmButton></form>
             )}
+            {user.permissions.has("batches.run") && b.status === "APPROVED" && (
+              <form action={rerunBatchAction}><input type="hidden" name="id" value={id} /><ConfirmButton className="btn btn-secondary" message="Re-run this approved batch with the current data (for example after a corrected invoice)? This creates a new version for review. This approved version keeps counting in reports until the new version is approved, which then replaces it.">Re-run</ConfirmButton></form>
+            )}
           </>
         }
       />

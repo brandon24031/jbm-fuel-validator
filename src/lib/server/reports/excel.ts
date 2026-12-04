@@ -6,15 +6,15 @@ import { prisma } from "../db";
 
 type SplitRow = { categoryId: string; transactionCount: number; litres: string; amount: string };
 
-const LITRES = "#,##0.00";
-const MONEY2 = '"R"#,##0.00;[Red]-"R"#,##0.00';
+export const LITRES = "#,##0.00";
+export const MONEY2 = '"R"#,##0.00;[Red]-"R"#,##0.00';
 const MONEY4 = '"R"#,##0.0000;[Red]-"R"#,##0.0000';
 const PRICE = '"R"#,##0.00##';
 
 /** Decimal string -> number for the spreadsheet cell (display only; all sums are computed exactly). */
-const n = (v: { toString(): string } | null | undefined): number | null => (v == null ? null : Number(v.toString()));
+export const n = (v: { toString(): string } | null | undefined): number | null => (v == null ? null : Number(v.toString()));
 
-function header(ws: ExcelJS.Worksheet, cols: { header: string; key: string; width: number; fmt?: string }[]) {
+export function header(ws: ExcelJS.Worksheet, cols: { header: string; key: string; width: number; fmt?: string }[]) {
   ws.columns = cols.map((c) => ({ header: c.header, key: c.key, width: c.width, style: c.fmt ? { numFmt: c.fmt } : {} }));
   const row = ws.getRow(1);
   row.font = { bold: true, color: { argb: "FFFFFFFF" } };

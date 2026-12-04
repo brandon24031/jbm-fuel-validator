@@ -109,3 +109,18 @@ A draft that fails a check cannot be applied. Apply re-runs the checks against t
 Applying a layout re-reads the PDF's unread pages; the new invoices still go through the cross-check and review.
 Applying a rule or mapping does not change approved batches: re-run open batches to use it.
 Settings → AI: switch for the suggestions.
+
+### Reports (v2)
+Menu **Reports** (permission *reports.view*; Excel export needs *reports.export*). Built only from saved batch
+results: approved batches, plus batches still in review when "Include batches still in review" is ticked (shown
+as provisional, marked *). Fuel that no batch has checked is never in the figures; the coverage tiles show how much
+of the period's fuel is in approved batches, in batches in review, or not in any batch yet.
+- Fuel split by month (chart + table): litres and contract-price amounts per fuel category, as split in each batch.
+- Spend by supplier and site: litres dispensed, amount at contract price, invoices, invoiced excl./incl. VAT.
+- Variances by month and the largest variances, with links to the batch. Net figures use the same definitions as
+  a batch's totals (everything invoiced minus everything dispensed), so a single batch's report ties to the batch.
+- Fuel per vehicle: fills, litres, average fill, amount charged, first and last date.
+
+Each day/site/account group and each transaction is counted once. Approval refuses a batch that overlaps an
+already-approved batch; to correct an approved period, re-run that batch: the new version is reviewed and, once
+approved, replaces the old one (marked superseded).
