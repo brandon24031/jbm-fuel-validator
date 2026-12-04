@@ -13,6 +13,7 @@ const NAV: { href: string; label: string; perm: Permission }[] = [
   { href: "/batches", label: "Validation batches", perm: "reports.view" },
   { href: "/settings", label: "Settings", perm: "settings.manage" },
   { href: "/reference", label: "Reference data", perm: "reference.manage" },
+  { href: "/assist", label: "AI suggestions", perm: "reference.manage" },
   { href: "/users", label: "Users & roles", perm: "users.manage" },
   { href: "/audit", label: "Audit log", perm: "audit.view" },
 ];
@@ -21,6 +22,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const user = await requireUser({ allowPasswordChange: true });
   const fl = await readFlash();
   const pending = user.permissions.has("invoices.review") ? await prisma.invoice.count({ where: { reviewStatus: "PENDING" } }) : 0;
+  const suggestions = user.permissions.has("reference.manage") ? await prisma.aiSuggestion.count({ where: { status: "OPEN" } }) : 0;
   return (
     <div className="flex min-h-screen">
       <aside className="flex w-56 shrink-0 flex-col bg-brand text-white print:hidden">
@@ -33,6 +35,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               <Link key={n.href} href={n.href} className="flex items-center justify-between rounded px-2 py-1.5 hover:bg-white/10">
                 {n.label}
                 {n.href === "/invoices" && pending > 0 && <span className="rounded bg-amber-400 px-1.5 text-xs font-semibold text-ink">{pending}</span>}
+                {n.href === "/assist" && suggestions > 0 && <span className="rounded bg-amber-400 px-1.5 text-xs font-semibold text-ink">{suggestions}</span>}
               </Link>
             ))}
         </nav>

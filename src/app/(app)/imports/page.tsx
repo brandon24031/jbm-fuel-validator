@@ -3,6 +3,7 @@ import { requirePagePermission } from "@/lib/server/auth";
 import { prisma } from "@/lib/server/db";
 import { Card, PageHeader, dt, Empty, Badge } from "@/components/ui";
 import { TransactionUpload } from "./TransactionUpload";
+import { getSetting } from "@/lib/server/settings";
 
 export default async function ImportsPage() {
   const user = await requirePagePermission("reports.view");
@@ -10,12 +11,13 @@ export default async function ImportsPage() {
   const ranges = await prisma.fuelTransaction.groupBy({ by: ["importFileId"], _min: { businessDate: true }, _max: { businessDate: true }, where: { importFileId: { in: files.map((f) => f.id) } } });
   const range = new Map(ranges.map((r) => [r.importFileId, `${r._min.businessDate} → ${r._max.businessDate}`]));
   const accounts = await prisma.fleetAccount.findMany({ orderBy: { code: "asc" } });
+  const canSuggest = user.permissions.has("reference.manage") && (await getSetting("ocr")).assistEnabled;
   return (
     <>
       <PageHeader title="Transaction imports" subtitle="Fuel transaction exports from the FMS and RPS systems" />
       {user.permissions.has("imports.upload") && (
         <Card title="Import exports">
-          <TransactionUpload fleetGroups={accounts.map((a) => a.code)} />
+          <TransactionUpload fleetGroups={accounts.map((a) => a.code)} canSuggest={canSuggest} />
         </Card>
       )}
       <Card title="Import history">

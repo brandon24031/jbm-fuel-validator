@@ -41,6 +41,8 @@ export const SETTING_SCHEMAS = {
     crossCheckEnabled: z.boolean().default(true),
     /** Model for the cross-check; empty = same as the OCR model. A different model makes shared mistakes less likely. */
     crossCheckModel: z.string().default(""),
+    /** AI drafts set-up for new suppliers, layouts, CSV formats, categories and depots (applied only by a person). */
+    assistEnabled: z.boolean().default(true),
   }),
 } as const;
 

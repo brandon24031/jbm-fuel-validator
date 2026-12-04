@@ -5,6 +5,7 @@ import { getSetting } from "@/lib/server/settings";
 import { Card, PageHeader, dt, Empty, StatusBadge, Tabs, fmtL, fmtR, Badge } from "@/components/ui";
 import { InvoiceUpload } from "./InvoiceUpload";
 import { ocrPageAction } from "@/app/actions/ocr";
+import { suggestInvoiceTemplateAction } from "@/app/actions/assist";
 import type { Prisma } from "@/generated/prisma/client";
 
 const STATUSES = ["PENDING", "CONFIRMED", "REJECTED", "SUPERSEDED", "ALL"] as const;
@@ -49,6 +50,9 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
                       <div className="flex gap-2">
                         {ocr.enabled && (
                           <form action={ocrPageAction}><input type="hidden" name="id" value={f.id} /><button className="btn btn-sm">Extract with AI</button></form>
+                        )}
+                        {f.status === "FAILED" && ocr.assistEnabled && user.permissions.has("reference.manage") && (
+                          <form action={suggestInvoiceTemplateAction}><input type="hidden" name="pageFailureId" value={f.id} /><button className="btn btn-secondary btn-sm" title="For a new supplier layout: the AI drafts a layout definition so future invoices of this layout are read from the PDF text">Draft a layout with AI</button></form>
                         )}
                         <Link className="btn btn-secondary btn-sm" href={`/invoices/new?page=${f.id}`}>Enter manually</Link>
                       </div>

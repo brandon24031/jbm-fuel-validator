@@ -6,7 +6,7 @@ import { checkInvoiceArithmetic, type InvoiceCheckIssue } from "@/lib/ingest/inv
 import { prisma } from "../db";
 import { loadTemplates } from "../reference";
 import { getSetting } from "../settings";
-import { sha256Hex, storeFile } from "../storage";
+import { readStoredFile, sha256Hex, storeFile } from "../storage";
 import { audit, type Actor } from "../audit";
 import { invoiceToDomain, toDb } from "../convert";
 import { initialCrossCheckStatus, kickCrossCheck } from "../crosscheck";
@@ -85,61 +85,9 @@ export async function importInvoicePdf(data: Uint8Array, fileName: string, actor
   outcome.importFileId = file.id;
 
   for (const inv of parsed.invoices) {
-    const issues: StoredCheckIssue[] = [...(parsed.checks[inv.id] ?? [])];
-    const versions = await existingVersions(inv.number, inv.supplierName, inv.supplierVatNumber);
-    const fp = invoiceFingerprint(inv);
-    if (versions.some((v) => invoiceFingerprint(v) === fp)) {
-      outcome.identicalAlreadyStored.push(inv.number);
-      continue;
-    }
-    if (versions.length) {
-      issues.push({
-        code: "VERSION_CONFLICT",
-        message: `Invoice ${inv.number} already exists with different contents (${versions.map((v) => `${v.lines.map((l) => l.quantity.toFixed(2) + " L").join(" + ")}, R${v.grandTotal.toFixed(v.amountDecimals)}`).join("; ")}). Decide which version is correct.`,
-        otherInvoiceIds: versions.map((v) => v.id),
-      });
-    }
-    const autoConfirm = autoConfirmTextInvoices && issues.length === 0 && crossCheckStatus === "SKIPPED";
-    const created = await prisma.invoice.create({
-      data: {
-        importFileId: file.id,
-        number: inv.number,
-        documentTitle: inv.documentTitle,
-        isCopy: inv.isCopy,
-        date: inv.date,
-        dueDate: inv.dueDate,
-        reference: inv.reference,
-        supplierName: inv.supplierName,
-        supplierVatNumber: inv.supplierVatNumber,
-        customerName: inv.customerName,
-        customerVatNumber: inv.customerVatNumber,
-        totalDiscount: toDb(inv.totalDiscount),
-        totalExclusive: toDb(inv.totalExclusive),
-        totalVat: toDb(inv.totalVat),
-        grandTotal: toDb(inv.grandTotal),
-        amountDecimals: inv.amountDecimals,
-        sourcePages: inv.sourcePages,
-        extractionMethod: "TEXT",
-        reviewStatus: autoConfirm ? "CONFIRMED" : "PENDING",
-        checkIssues: issues as object[],
-        crossCheckStatus,
-        reviewedBy: autoConfirm ? "system (text extraction passed all checks)" : null,
-        reviewedAt: autoConfirm ? new Date() : null,
-        lines: {
-          create: inv.lines.map((l) => ({
-            lineNo: l.lineNo,
-            description: l.description,
-            quantity: toDb(l.quantity),
-            unitPrice: toDb(l.unitPrice),
-            discountPercent: toDb(l.discountPercent),
-            vatPercent: toDb(l.vatPercent),
-            exclTotal: toDb(l.exclTotal),
-            inclTotal: toDb(l.inclTotal),
-          })),
-        },
-      },
-    });
-    outcome.created.push({ id: created.id, number: created.number, status: created.reviewStatus, issues });
+    const r = await storeParsedInvoice(inv, parsed.checks[inv.id] ?? [], file.id, { autoConfirmTextInvoices, crossCheckStatus });
+    if (r === "IDENTICAL") outcome.identicalAlreadyStored.push(inv.number);
+    else outcome.created.push(r);
   }
 
   for (const p of outcome.failedPages) {
@@ -158,6 +106,93 @@ export async function importInvoicePdf(data: Uint8Array, fileName: string, actor
   });
   if (crossCheckStatus === "PENDING" && outcome.created.length) kickCrossCheck();
   return outcome;
+}
+
+/** Store one invoice read from PDF text (shared by upload and re-reading after a new layout is added). */
+async function storeParsedInvoice(
+  inv: Invoice,
+  checks: InvoiceCheckIssue[],
+  importFileId: string,
+  opts: { autoConfirmTextInvoices: boolean; crossCheckStatus: "PENDING" | "SKIPPED" },
+): Promise<"IDENTICAL" | InvoiceImportOutcome["created"][number]> {
+  const issues: StoredCheckIssue[] = [...checks];
+  const versions = await existingVersions(inv.number, inv.supplierName, inv.supplierVatNumber);
+  const fp = invoiceFingerprint(inv);
+  if (versions.some((v) => invoiceFingerprint(v) === fp)) return "IDENTICAL";
+  if (versions.length) {
+    issues.push({
+      code: "VERSION_CONFLICT",
+      message: `Invoice ${inv.number} already exists with different contents (${versions.map((v) => `${v.lines.map((l) => l.quantity.toFixed(2) + " L").join(" + ")}, R${v.grandTotal.toFixed(v.amountDecimals)}`).join("; ")}). Decide which version is correct.`,
+      otherInvoiceIds: versions.map((v) => v.id),
+    });
+  }
+  // With the cross-check on, nothing is confirmed here: the worker confirms once the independent AI read agrees.
+  const autoConfirm = opts.autoConfirmTextInvoices && issues.length === 0 && opts.crossCheckStatus === "SKIPPED";
+  const created = await prisma.invoice.create({
+    data: {
+      importFileId,
+      number: inv.number,
+      documentTitle: inv.documentTitle,
+      isCopy: inv.isCopy,
+      date: inv.date,
+      dueDate: inv.dueDate,
+      reference: inv.reference,
+      supplierName: inv.supplierName,
+      supplierVatNumber: inv.supplierVatNumber,
+      customerName: inv.customerName,
+      customerVatNumber: inv.customerVatNumber,
+      totalDiscount: toDb(inv.totalDiscount),
+      totalExclusive: toDb(inv.totalExclusive),
+      totalVat: toDb(inv.totalVat),
+      grandTotal: toDb(inv.grandTotal),
+      amountDecimals: inv.amountDecimals,
+      sourcePages: inv.sourcePages,
+      extractionMethod: "TEXT",
+      reviewStatus: autoConfirm ? "CONFIRMED" : "PENDING",
+      checkIssues: issues as object[],
+      crossCheckStatus: opts.crossCheckStatus,
+      reviewedBy: autoConfirm ? "system (text extraction passed all checks)" : null,
+      reviewedAt: autoConfirm ? new Date() : null,
+      lines: {
+        create: inv.lines.map((l) => ({
+          lineNo: l.lineNo,
+          description: l.description,
+          quantity: toDb(l.quantity),
+          unitPrice: toDb(l.unitPrice),
+          discountPercent: toDb(l.discountPercent),
+          vatPercent: toDb(l.vatPercent),
+          exclTotal: toDb(l.exclTotal),
+          inclTotal: toDb(l.inclTotal),
+        })),
+      },
+    },
+  });
+  return { id: created.id, number: created.number, status: created.reviewStatus, issues };
+}
+
+/**
+ * Re-read a stored PDF with the current layouts and store the invoices on pages
+ * that could not be read before (e.g. after a new layout was added).
+ */
+export async function rereadUnreadPages(importFileId: string, actor: Actor): Promise<{ created: string[]; stillUnread: number[] }> {
+  const file = await prisma.importFile.findUniqueOrThrow({ where: { id: importFileId } });
+  const open = await prisma.invoicePageFailure.findMany({ where: { importFileId, resolved: false } });
+  const openPages = new Set(open.map((f) => f.pageNumber));
+  const parsed = await parseInvoicePdf(new Uint8Array(await readStoredFile(file.storedPath)), file.originalName, await loadTemplates());
+  const { autoConfirmTextInvoices } = await getSetting("validation");
+  const crossCheckStatus = await initialCrossCheckStatus(true);
+  const created: string[] = [];
+  for (const inv of parsed.invoices) {
+    if (!inv.sourcePages.every((p) => openPages.has(p))) continue; // already stored from an earlier read
+    const r = await storeParsedInvoice(inv, parsed.checks[inv.id] ?? [], importFileId, { autoConfirmTextInvoices, crossCheckStatus });
+    const invoiceId = r === "IDENTICAL" ? null : r.id;
+    if (invoiceId) created.push(inv.number);
+    await prisma.invoicePageFailure.updateMany({ where: { importFileId, resolved: false, pageNumber: { in: inv.sourcePages } }, data: { resolved: true, invoiceId } });
+    for (const p of inv.sourcePages) openPages.delete(p);
+  }
+  await audit(actor, "INVOICE_PAGES_REREAD", "ImportFile", importFileId, { created, stillUnread: [...openPages] });
+  if (created.length && crossCheckStatus === "PENDING") kickCrossCheck();
+  return { created, stillUnread: [...openPages].sort((a, b) => a - b) };
 }
 
 /* ---------------- review actions ---------------- */

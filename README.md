@@ -91,3 +91,21 @@ compared. Rule: *the AI can add doubt, never remove it*: it never changes a figu
 - FAILED (3 attempts): held for a person; a system-confirmed invoice is re-opened.
 Person-confirmed invoices the AI did not agree with appear as a warning in every batch that uses them.
 Settings → AI: switch, and an optional separate cross-check model (a different model makes shared misreads less likely).
+
+### AI set-up suggestions (v2)
+When the system meets something it has not been set up for, a user with *reference.manage* can ask the AI to draft
+the set-up. The AI only drafts; the system tests the draft by re-running the real import, matching and categorising
+code with the change in place, and a person applies it (menu: **AI suggestions**). Nothing changes until then.
+
+| Stuck item | Where to ask | The draft must... |
+|---|---|---|
+| Vehicle no category rule covers | Reference data → Fuel split | place those transactions, change no other transaction's category |
+| Unmapped depot | Reference data → Depot mappings | map every transaction of that depot, change no mapped or excluded row (never proposes *exclude*) |
+| Unrecognised invoice | Invoice page | make it match supplier / site / account, change how no other invoice matches (never creates accounts) |
+| Unreadable PDF page (new layout) | Invoices → unread pages | read the page, add up, agree with an independent AI read of the PDF, leave pages the existing layouts read unchanged |
+| Unknown CSV export | Upload result | be recognised uniquely and read every sample row (only the header and first 40 lines are sent) |
+
+A draft that fails a check cannot be applied. Apply re-runs the checks against the data at that moment.
+Applying a layout re-reads the PDF's unread pages; the new invoices still go through the cross-check and review.
+Applying a rule or mapping does not change approved batches: re-run open batches to use it.
+Settings → AI: switch for the suggestions.

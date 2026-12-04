@@ -446,3 +446,32 @@ model BatchException {
 
   @@index([batchId, severity])
 }
+
+/* ------------------------------------------------------------------ */
+/* AI set-up suggestions (v2)                                          */
+/* ------------------------------------------------------------------ */
+
+/// A change to reference data drafted by the AI. Never applied automatically:
+/// the system checks it deterministically and a person applies or dismisses it.
+model AiSuggestion {
+  id         String    @id @default(cuid())
+  /// CATEGORY_RULE | DEPOT_MAPPING | INVOICE_SETUP | INVOICE_TEMPLATE | EXPORT_PROFILE
+  kind       String
+  /// What it is for (e.g. "COMBINED|NEW TRUCK", an invoice id, a page-failure id, a file name)
+  subject    String
+  title      String
+  proposal   Json
+  reasoning  String
+  /// { ok, messages: [{ level: "ok" | "warn" | "error", text }], preview? }
+  check      Json
+  model      String
+  /// OPEN | APPLIED | DISMISSED
+  status     String    @default("OPEN")
+  createdBy  String
+  createdAt  DateTime  @default(now())
+  decidedBy  String?
+  decidedAt  DateTime?
+  decideNote String?
+
+  @@index([status, kind])
+}

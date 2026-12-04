@@ -2,7 +2,7 @@ import "server-only";
 import { PDFDocument } from "pdf-lib";
 import { z } from "zod";
 import { getSetting } from "./settings";
-import { decryptSecret } from "./crypto";
+import { callOpenRouterJson } from "./ai";
 
 const NUM = { type: "string", description: "Exactly as printed, digits and decimal point only, no thousands separators or currency symbol" };
 const SCHEMA = {
@@ -66,7 +66,8 @@ async function extractPages(pdf: Uint8Array, pageNumbers: number[]): Promise<Uin
   return out.save();
 }
 
-export type AiReadPurpose = "ocr" | "crosscheck";
+/** ocr: read an unreadable page; crosscheck: background second read; verify: check a drafted layout. */
+export type AiReadPurpose = "ocr" | "crosscheck" | "verify";
 
 /**
  * Send invoice PDF page(s) to OpenRouter and return the structured, validated
@@ -81,61 +82,30 @@ export async function aiReadInvoicePages(
   const s = await getSetting("ocr");
   if (purpose === "ocr" && !s.enabled) throw new Error("AI OCR is switched off in Settings");
   if (purpose === "crosscheck" && !s.crossCheckEnabled) throw new Error("The AI cross-check is switched off in Settings");
-  const model = purpose === "crosscheck" ? s.crossCheckModel || s.model : s.model;
+  if (purpose === "verify" && !s.assistEnabled) throw new Error("AI set-up suggestions are switched off in Settings");
+  const model = purpose === "ocr" ? s.model : s.crossCheckModel || s.model;
   if (!model) throw new Error("No OpenRouter model is configured in Settings");
   if (!s.apiKeyEncrypted) throw new Error("No OpenRouter API key is configured in Settings");
   if (!pageNumbers.length) throw new Error("No PDF page to read");
-  const apiKey = decryptSecret(s.apiKeyEncrypted);
   const doc = await extractPages(pdf, pageNumbers);
   const label = pageNumbers.length === 1 ? `page-${pageNumbers[0]}` : `pages-${pageNumbers.join("-")}`;
-
-  const body = {
+  const { json: parsed, raw } = await callOpenRouterJson({
     model,
-    temperature: 0,
-    messages: [
+    schemaName: "invoices",
+    schema: SCHEMA,
+    withPdf: true,
+    content: [
       {
-        role: "user",
-        content: [
-          {
-            type: "text",
-            text:
-              "Extract every tax invoice in this document. An invoice may continue over several pages: return it once, with all of its lines in order. " +
-              "Copy values exactly as printed; never calculate, round or guess. " +
-              "Numbers: digits and decimal point only. Dates: convert DD/MM/YYYY to YYYY-MM-DD. " +
-              "If a value is not printed, use an empty string (or 0 for discount/VAT percentages when the column is blank).",
-          },
-          { type: "file", file: { filename: `${label}.pdf`, file_data: `data:application/pdf;base64,${Buffer.from(doc).toString("base64")}` } },
-        ],
+        type: "text",
+        text:
+          "Extract every tax invoice in this document. An invoice may continue over several pages: return it once, with all of its lines in order. " +
+          "Copy values exactly as printed; never calculate, round or guess. " +
+          "Numbers: digits and decimal point only. Dates: convert DD/MM/YYYY to YYYY-MM-DD. " +
+          "If a value is not printed, use an empty string (or 0 for discount/VAT percentages when the column is blank).",
       },
+      { type: "file", file: { filename: `${label}.pdf`, file_data: `data:application/pdf;base64,${Buffer.from(doc).toString("base64")}` } },
     ],
-    response_format: { type: "json_schema", json_schema: { name: "invoices", strict: true, schema: SCHEMA } },
-    plugins: [{ id: "file-parser", pdf: { engine: s.pdfEngine } }],
-  };
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), s.timeoutSeconds * 1000);
-  let res: Response;
-  try {
-    res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "X-Title": "Fuel Validator" },
-      body: JSON.stringify(body),
-      signal: ctrl.signal,
-    });
-  } catch (e) {
-    throw new Error(ctrl.signal.aborted ? `OpenRouter did not answer within ${s.timeoutSeconds} s` : `OpenRouter request failed: ${(e as Error).message}`);
-  } finally {
-    clearTimeout(timer);
-  }
-  const raw = (await res.json().catch(() => null)) as { choices?: { message?: { content?: string } }[]; error?: { message?: string } } | null;
-  if (!res.ok) throw new Error(`OpenRouter error ${res.status}: ${raw?.error?.message ?? "unknown"}`);
-  const content = raw?.choices?.[0]?.message?.content;
-  if (!content) throw new Error("OpenRouter returned no content");
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(content.replace(/^```(json)?\s*|\s*```$/g, ""));
-  } catch {
-    throw new Error("The AI response was not valid JSON");
-  }
+  });
   const result = OcrResultSchema.parse(parsed);
   if (!result.invoices.length) throw new Error("The AI found no invoice in the document");
   return { result, raw, model };

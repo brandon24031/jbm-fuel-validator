@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { suggestExportProfileAction } from "@/app/actions/assist";
 
 type Issue = { row: number; severity: string; code: string; message: string };
 type Outcome = {
@@ -8,12 +9,23 @@ type Outcome = {
   alreadyImported: number; skipped: number; issues: Issue[]; importFileId?: string; error?: string;
 };
 
-export function TransactionUpload({ fleetGroups }: { fleetGroups: string[] }) {
+export function TransactionUpload({ fleetGroups, canSuggest }: { fleetGroups: string[]; canSuggest: boolean }) {
   const router = useRouter();
   const [files, setFiles] = useState<File[]>([]);
   const [override, setOverride] = useState("");
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState<Outcome[]>([]);
+  const [sources, setSources] = useState<Record<string, File>>({});
+  const [drafting, setDrafting] = useState("");
+
+  async function draftFormat(fileName: string) {
+    const f = sources[fileName];
+    if (!f) return;
+    setDrafting(fileName);
+    // Only the header and the first lines are sent to the AI.
+    const sample = (await f.text()).split(/\r?\n/).slice(0, 40).join("\n");
+    await suggestExportProfileAction(fileName, sample);
+  }
 
   async function upload() {
     setBusy(true);
@@ -32,6 +44,7 @@ export function TransactionUpload({ fleetGroups }: { fleetGroups: string[] }) {
       setResults([...out]);
     }
     setBusy(false);
+    setSources(Object.fromEntries(files.map((f) => [f.name, f])));
     setFiles([]);
     router.refresh();
   }
@@ -62,6 +75,14 @@ export function TransactionUpload({ fleetGroups }: { fleetGroups: string[] }) {
           {!r.error && (
             <div className="mt-1 text-slate-700">
               Export {r.profileCode ?? "unknown"} · fleet group {r.fleetGroup ?? "per row"} · {r.rows} rows · {r.inserted} new · {r.alreadyImported} already imported · {r.skipped} skipped
+            </div>
+          )}
+          {canSuggest && r.issues.some((x) => x.code === "PROFILE_UNKNOWN") && sources[r.fileName] && (
+            <div className="mt-2">
+              <button className="btn btn-secondary btn-sm" disabled={!!drafting} onClick={() => draftFormat(r.fileName)}>
+                {drafting === r.fileName ? "The AI is drafting…" : "Draft this export format with AI"}
+              </button>
+              <span className="ml-2 text-xs text-slate-600">Sends the header and first lines to the AI; the draft is tested on them and needs your approval.</span>
             </div>
           )}
           {r.issues.length > 0 && (

@@ -8,6 +8,8 @@ import { resolveInvoice } from "@/lib/reconcile/resolve";
 import { checkInvoiceArithmetic } from "@/lib/ingest/invoice/checks";
 import { Card, PageHeader, dt, StatusBadge, fmtL, fmtR, fmtNum, Badge } from "@/components/ui";
 import { reviewInvoiceAction, rerunCrossCheckAction } from "@/app/actions/invoices";
+import { suggestInvoiceSetupAction } from "@/app/actions/assist";
+import { getSetting } from "@/lib/server/settings";
 import type { CrossCheckRecord } from "@/lib/server/crosscheck";
 
 export default async function InvoiceDetail({ params }: { params: Promise<{ id: string }> }) {
@@ -26,6 +28,7 @@ export default async function InvoiceDetail({ params }: { params: Promise<{ id: 
   const canReview = user.permissions.has("invoices.review") && (inv.reviewStatus === "PENDING" || inv.reviewStatus === "CONFIRMED");
   const activeOthers = versions.filter((v) => v.reviewStatus === "PENDING" || v.reviewStatus === "CONFIRMED");
   const cc = inv.crossCheck as CrossCheckRecord | null;
+  const canSuggest = !res.ok && user.permissions.has("reference.manage") && (await getSetting("ocr")).assistEnabled && (inv.reviewStatus === "PENDING" || inv.reviewStatus === "CONFIRMED");
   const pdfUrl = inv.importFileId ? `/api/files/${inv.importFileId}#page=${inv.sourcePages[0] ?? 1}` : null;
 
   return (
@@ -49,6 +52,7 @@ export default async function InvoiceDetail({ params }: { params: Promise<{ id: 
               <dd>
                 {name(ref.suppliers, res.supplierId)} / {name(ref.sites, res.siteId)} / {name(ref.accounts, res.accountId)}
                 {!res.ok && <div className="text-red-700">{res.errors.join("; ")}. Fix this under Reference data.</div>}
+                {canSuggest && <form action={suggestInvoiceSetupAction} className="mt-1"><input type="hidden" name="invoiceId" value={inv.id} /><button className="btn btn-secondary btn-sm">Suggest the set-up with AI</button></form>}
               </dd>
             </dl>
           </Card>

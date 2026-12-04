@@ -2,6 +2,9 @@ import { requirePagePermission } from "@/lib/server/auth";
 import { prisma } from "@/lib/server/db";
 import { Card, PageHeader, Tabs, Badge } from "@/components/ui";
 import * as A from "@/app/actions/reference";
+import { suggestCategoryRuleAction, suggestDepotMappingAction } from "@/app/actions/assist";
+import { listUncategorised } from "@/lib/server/assist";
+import { getSetting } from "@/lib/server/settings";
 
 const TABS = [
   ["suppliers", "Suppliers"],
@@ -124,6 +127,7 @@ async function Mappings() {
     </form>
   );
   const unmapped = seen.filter((s) => !isMapped(s.profileCode, s.depot, s.fleetGroup));
+  const ai = (await getSetting("ocr")).assistEnabled;
   return (
     <>
       {unmapped.length > 0 && (
@@ -131,7 +135,15 @@ async function Mappings() {
           <p className="mb-2 text-xs text-slate-500">These transactions show up as UNMAPPED exceptions and are left out of every total until they are mapped or excluded.</p>
           {unmapped.map((u) => (
             <div key={`${u.profileCode}|${u.depot}|${u.fleetGroup}`}>
-              <div className="pt-2 text-xs"><Badge tone="amber">{u._count} transactions</Badge> {u.profileCode} · &quot;{u.depot}&quot; · fleet group {u.fleetGroup ?? "none"}</div>
+              <div className="flex items-center gap-2 pt-2 text-xs">
+                <span><Badge tone="amber">{u._count} transactions</Badge> {u.profileCode} · &quot;{u.depot}&quot; · fleet group {u.fleetGroup ?? "none"}</span>
+                {ai && (
+                  <form action={suggestDepotMappingAction}>
+                    <input type="hidden" name="profileCode" value={u.profileCode} /><input type="hidden" name="depot" value={u.depot} /><input type="hidden" name="fleetGroup" value={u.fleetGroup ?? ""} />
+                    <button className="btn btn-secondary btn-sm">Suggest with AI</button>
+                  </form>
+                )}
+              </div>
               {form(undefined, { profileCode: u.profileCode, depot: u.depot })}
             </div>
           ))}
@@ -174,9 +186,11 @@ async function Prices() {
 }
 
 async function Split() {
-  const [cats, rules] = await Promise.all([
+  const [cats, rules, uncategorised, ocr] = await Promise.all([
     prisma.fuelCategory.findMany({ orderBy: { sortOrder: "asc" } }),
     prisma.categoryRule.findMany({ orderBy: { sortOrder: "asc" } }),
+    listUncategorised(),
+    getSetting("ocr"),
   ]);
   const catForm = (c?: (typeof cats)[number]) => (
     <form action={A.saveCategoryAction} className="grid items-end gap-2 border-b border-slate-100 py-2 md:grid-cols-[1fr_6rem_auto_auto]">
@@ -201,6 +215,22 @@ async function Split() {
   );
   return (
     <>
+      {uncategorised.length > 0 && (
+        <Card title={`Imported fuel no rule covers (${uncategorised.length})`}>
+          <p className="mb-2 text-xs text-slate-500">These transactions are Uncategorised: any batch that contains them cannot be approved until a rule covers them. Add a rule below, or ask the AI to draft one.</p>
+          <table className="data">
+            <thead><tr><th>Fleet group</th><th>Vehicle / unit</th><th className="num">Transactions</th><th className="num">Litres</th><th></th></tr></thead>
+            <tbody>
+              {uncategorised.map((u) => (
+                <tr key={u.key}>
+                  <td>{u.fleetGroup ?? "—"}</td><td>{u.vehicle}</td><td className="num">{u.count}</td><td className="num">{u.litres}</td>
+                  <td>{ocr.assistEnabled && <form action={suggestCategoryRuleAction}><input type="hidden" name="key" value={u.key} /><button className="btn btn-secondary btn-sm">Suggest a rule with AI</button></form>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+      )}
       <Card title="Fuel categories">
         {cats.map((c) => <div key={c.id}>{catForm(c)}</div>)}
         <div className="mt-3 rounded bg-slate-50 px-2"><div className="pt-2 text-xs font-semibold">New category</div>{catForm()}</div>
