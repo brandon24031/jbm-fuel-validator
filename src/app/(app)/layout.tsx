@@ -26,23 +26,14 @@ const NAV: { section: string; items: NavItem[] }[] = [
       { href: "/audit", label: "Audit log", perm: "audit.view" },
     ],
   },
-  {
-    section: "Previous workflow",
-    items: [
-      { href: "/batches", label: "Validation batches", perm: "reports.view" },
-      { href: "/reports", label: "Batch reports", perm: "reports.view" },
-      { href: "/assist", label: "AI suggestions", perm: "reference.manage" },
-    ],
-  },
 ];
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser({ allowPasswordChange: true });
   const fl = await readFlash();
   const pending = user.permissions.has("invoices.review") ? await prisma.invoice.count({ where: { reviewStatus: "PENDING" } }) : 0;
-  const suggestions = user.permissions.has("reference.manage") ? await prisma.aiSuggestion.count({ where: { status: "OPEN" } }) : 0;
   const newSites = user.permissions.has("reference.manage") ? await prisma.site.count({ where: { needsSetup: true } }) : 0;
-  const badge: Record<string, number> = { "/invoices": pending, "/assist": suggestions, "/reference": newSites };
+  const badge: Record<string, number> = { "/invoices": pending, "/reference": newSites };
   return (
     <div className="flex min-h-screen">
       <aside className="flex w-56 shrink-0 flex-col bg-brand text-white print:hidden">

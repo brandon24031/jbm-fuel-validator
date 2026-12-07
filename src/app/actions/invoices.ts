@@ -61,6 +61,6 @@ export async function createManualInvoiceAction(_prev: { error?: string } | unde
   } catch (e) {
     return { error: errorMessage(e) };
   }
-  await flash("ok", "Invoice saved. Review and confirm it before it is used in a batch.");
+  await flash("ok", "Invoice saved. Review and confirm it before it is used in the comparison.");
   redirect(`/invoices/${id}`);
 }

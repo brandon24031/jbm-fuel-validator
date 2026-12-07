@@ -69,8 +69,3 @@ export async function loadTemplates(): Promise<InvoiceTemplate[]> {
   const rows = await prisma.invoiceTemplate.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } });
   return rows.map((r) => ({ ...(r.config as unknown as InvoiceTemplate), code: r.code, name: r.name }));
 }
-
-/** JSON-safe snapshot of reference data for storing with a batch. */
-export function snapshotReference(ref: ReferenceData): unknown {
-  return JSON.parse(JSON.stringify(ref, (_k, v) => (v instanceof Decimal ? v.toFixed() : v)));
-}

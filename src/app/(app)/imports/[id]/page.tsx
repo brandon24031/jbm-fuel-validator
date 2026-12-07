@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requirePagePermission } from "@/lib/server/auth";
 import { prisma } from "@/lib/server/db";
@@ -11,7 +10,6 @@ export default async function ImportDetail({ params }: { params: Promise<{ id: s
   if (!f || f.kind === "INVOICES") notFound();
   if (f.kind === "TMS") return <TmsImportDetail id={id} />;
   const txns = await prisma.fuelTransaction.findMany({ where: { importFileId: id }, orderBy: [{ timestamp: "asc" }, { externalId: "asc" }] });
-  const batches = await prisma.batchTransaction.findMany({ where: { transactionId: { in: txns.map((t) => t.id) } }, distinct: ["batchId"], select: { batch: { select: { id: true, number: true, version: true, status: true } } } });
   const issues = f.issues as { row: number; severity: string; code: string; message: string }[];
   return (
     <>
@@ -20,13 +18,6 @@ export default async function ImportDetail({ params }: { params: Promise<{ id: s
         subtitle={<>Export {f.profileCode} · fleet group {f.fleetGroup ?? "per row"} · uploaded by {f.uploadedBy}, {dt(f.uploadedAt)} · SHA-256 <span className="font-mono text-xs">{f.sha256}</span></>}
         actions={<a className="btn btn-secondary" href={`/api/files/${f.id}?download`}>Download original</a>}
       />
-      {batches.length > 0 && (
-        <Card title="Used in batches">
-          <div className="flex flex-wrap gap-3 text-sm">
-            {batches.map(({ batch: b }) => <Link key={b.id} href={`/batches/${b.id}`} className="underline">#{b.number} v{b.version} <StatusBadge status={b.status} /></Link>)}
-          </div>
-        </Card>
-      )}
       {issues.length > 0 && (
         <Card title={`Import notes (${issues.length})`}>
           <ul className="max-h-60 list-disc overflow-auto pl-5 text-xs">

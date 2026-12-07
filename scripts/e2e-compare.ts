@@ -165,12 +165,22 @@ async function main() {
   const filtered = await fetch(`${BASE}/?${NOV}&view=lines&status=LITRES_DIFFER&q=DCK775NC`, { headers: { cookie: viewer } });
   check(filtered.status === 200 && (await filtered.text()).includes("DCK775NC"), "lines filter by result and registration");
 
+  /* ---------------- The previous workflow is gone ---------------- */
+  for (const p of ["/batches", "/batches/new", "/reports", "/assist", "/api/reports/export"]) {
+    const r = await fetch(BASE + p, { headers: { cookie: admin }, redirect: "manual" });
+    check(r.status === 404, `${p} no longer exists (${r.status})`);
+  }
+  const tables = (await db.query(`SELECT count(*)::int n FROM information_schema.tables WHERE table_name IN ('ValidationBatch','BatchMatch','BatchTransaction','BatchException','AiSuggestion')`)).rows[0].n;
+  check(tables === 0, "batch and AI-suggestion tables removed");
+  const perms = (await db.query(`SELECT count(*)::int n FROM "Role" WHERE permissions && ARRAY['batches.run','batches.approve','exceptions.resolve']`)).rows[0].n;
+  check(perms === 0, "no role keeps a batch permission");
+
   /* ---------------- The comparison: export equals the verified figures ---------------- */
   const vExp = await fetch(`${BASE}/api/compare/export?${NOV}`, { headers: { cookie: viewer } });
   check(vExp.status === 403, "viewer cannot export");
   const e1 = await exportSummary(validator);
   check(e1.status === 200, "export Excel");
-  check(["Summary", "Day by day", "Gaps", "All lines", "Invoice groups", "Vehicles", "TMS stations", "FMS-RPS depots"].every((n) => e1.wb.getWorksheet(n)), `sheets: ${e1.wb.worksheets.map((w) => w.name).join(", ")}`);
+  check(["Summary", "Day by day", "Gaps", "All lines", "Invoice groups", "Vehicles", "TMS stations", "Fuel split", "FMS-RPS depots"].every((n) => e1.wb.getWorksheet(n)), `sheets: ${e1.wb.worksheets.map((w) => w.name).join(", ")}`);
   check(e1.summary.get("TMS fills") === 3631 && e1.summary.get("FMS / RPS transactions") === 3800, `November: ${e1.summary.get("TMS fills")} TMS fills, ${e1.summary.get("FMS / RPS transactions")} pump transactions`);
   for (const [label, want] of Object.entries(GOLDEN)) check(e1.summary.get(label) === want, `${label}: ${e1.summary.get(label)} (verified ${want})`);
   const lines = e1.wb.getWorksheet("All lines")!.rowCount - 1;

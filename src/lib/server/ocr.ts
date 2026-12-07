@@ -67,7 +67,7 @@ async function extractPages(pdf: Uint8Array, pageNumbers: number[]): Promise<Uin
 }
 
 /** ocr: read an unreadable page; crosscheck: background second read; verify: check a drafted layout. */
-export type AiReadPurpose = "ocr" | "crosscheck" | "verify";
+export type AiReadPurpose = "ocr" | "crosscheck";
 
 /**
  * Send invoice PDF page(s) to OpenRouter and return the structured, validated
@@ -82,7 +82,6 @@ export async function aiReadInvoicePages(
   const s = await getSetting("ocr");
   if (purpose === "ocr" && !s.enabled) throw new Error("AI OCR is switched off in Settings");
   if (purpose === "crosscheck" && !s.crossCheckEnabled) throw new Error("The AI cross-check is switched off in Settings");
-  if (purpose === "verify" && !s.assistEnabled) throw new Error("AI set-up suggestions are switched off in Settings");
   const model = purpose === "ocr" ? s.model : s.crossCheckModel || s.model;
   if (!model) throw new Error("No OpenRouter model is configured in Settings");
   if (!s.apiKeyEncrypted) throw new Error("No OpenRouter API key is configured in Settings");

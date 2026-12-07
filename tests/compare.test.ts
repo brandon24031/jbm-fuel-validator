@@ -197,6 +197,13 @@ describe.skipIf(!HAS_TMS)("golden: sample TMS against the November exports and i
     expect([dp.siteId, dp.invoice.NOT_CHECKED!.count]).toEqual([null, 12]);
     // Invoice step over November: 31 groups match; the 5 differences are the ones verified in the reconcile golden test.
     expect([c.summary.groupsByStatus.MATCHED, c.summary.groupsByStatus.QTY_VARIANCE]).toEqual([31, 5]);
+    // Fuel split: every November pump transaction in exactly one of the four categories, none uncategorised.
+    expect(c.fuelSplit.map((r) => [r.categoryId, r.count, r.litres.toFixed(2), r.amount.toFixed(2)])).toEqual([
+      ["QUADS", 2815, "884080.71", "26977070.10"],
+      ["SUBCONTRACTORS", 203, "105335.22", "3179583.35"],
+      ["COMBINED", 356, "145805.11", "4393466.25"],
+      ["OWN_FLEET", 426, "91517.08", "2809903.90"],
+    ]);
   });
 
   it("carries the invoice result through to each pump transaction", () => {

@@ -11,6 +11,7 @@ import { Decimal, sum, ZERO } from "@/lib/money";
 import type { FuelTransaction, Invoice, IsoDate, ReferenceData, ValidationSettings } from "@/lib/domain/types";
 import { reconcile, type BatchResult, type MatchResult, type MatchStatus } from "@/lib/reconcile/engine";
 import { resolveTransaction } from "@/lib/reconcile/resolve";
+import { categorize, UNCATEGORISED, UNCATEGORISED_NAME } from "@/lib/reconcile/categorize";
 import { regKey, type TmsRecord } from "@/lib/ingest/tms";
 import { GAP_STATUSES, LINK_STATUSES, MATCHED_STATUSES, matchTms, stationKey, type CompareSettings, type Link, type LinkStatus } from "./tmsMatch";
 
@@ -99,6 +100,18 @@ export interface SiteRow {
   invoice: Partial<Record<InvoiceStage, Tally>>;
 }
 
+/** One fuel-split category over the period's pump transactions (rules under Reference data -> Fuel split). */
+export interface SplitRow {
+  categoryId: string;
+  name: string;
+  count: number;
+  litres: Decimal;
+  /** Sum of the pump transaction amounts */
+  amount: Decimal;
+  /** Litres of those transactions that are invoiced and match */
+  invoicedLitres: Decimal;
+}
+
 export interface Comparison {
   period: { from: IsoDate; to: IsoDate };
   links: Link[];
@@ -125,6 +138,7 @@ export interface Comparison {
   byVehicle: VehicleRow[];
   byStation: StationRow[];
   bySite: SiteRow[];
+  fuelSplit: SplitRow[];
   integrity: { ok: boolean; failures: string[] };
 }
 
@@ -281,7 +295,23 @@ export function compare(input: ComparisonInput): Comparison {
   const bySite = [...sites.values()].sort((a, b) => b.system.count - a.system.count || (a.depot < b.depot ? -1 : 1));
 
   /* ---------------- Integrity ---------------- */
+  /* ---------------- Fuel split ---------------- */
+  // Every pump transaction of the period in exactly one category; no rule = Uncategorised (never a default).
+  const splitIds = [...input.reference.categories.map((c) => c.id), UNCATEGORISED];
+  const split = new Map<string, SplitRow>(
+    splitIds.map((id) => [id, { categoryId: id, name: input.reference.categories.find((c) => c.id === id)?.name ?? UNCATEGORISED_NAME, count: 0, litres: ZERO, amount: ZERO, invoicedLitres: ZERO }]),
+  );
+  for (const t of txIn) {
+    const r = split.get(categorize(t, input.reference).categoryId) ?? split.get(UNCATEGORISED)!;
+    r.count++;
+    r.litres = r.litres.plus(t.litres);
+    r.amount = r.amount.plus(t.amount);
+    if (txInvoice.get(t.id)?.stage === "INVOICED") r.invoicedLitres = r.invoicedLitres.plus(t.litres);
+  }
+  const fuelSplit = [...split.values()].filter((r) => r.count > 0 || r.categoryId !== UNCATEGORISED);
+
   const failures = [...stage1.integrity.failures, ...invoiceResult.integrity.failures.map((f) => `Invoice stage: ${f}`)];
+  if (fuelSplit.reduce((n, r) => n + r.count, 0) !== txIn.length || !sum(fuelSplit.map((r) => r.litres)).eq(systemTotal.litres)) failures.push("Fuel split does not add up to the pump transactions of the period");
   const sumT = (m: Record<string, Tally>) => sum(Object.values(m).map((x) => x.litres));
   if (!sumT(tmsByStatus).eq(tmsTotal.litres)) failures.push("TMS litres by status do not add up to the TMS total");
   if (!sumT(systemByStatus).eq(systemTotal.litres)) failures.push("FMS/RPS litres by status do not add up to the FMS/RPS total");
@@ -315,6 +345,7 @@ export function compare(input: ComparisonInput): Comparison {
     byVehicle,
     byStation,
     bySite,
+    fuelSplit,
     integrity: { ok: failures.length === 0, failures },
   };
 }

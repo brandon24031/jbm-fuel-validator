@@ -3,7 +3,7 @@ import ExcelJS from "exceljs";
 import { GAP_STATUSES, LINK_LABEL, LINK_STATUSES, MATCHED_STATUSES, type Link } from "@/lib/compare/tmsMatch";
 import { INVOICE_STAGES, INVOICE_STAGE_LABEL } from "@/lib/compare/pipeline";
 import type { LoadedComparison } from "../compare";
-import { header, LITRES, MONEY2, n } from "./excel";
+import { header, LITRES, MONEY2, n } from "./excelFormat";
 
 const FILL = { green: "FFDFF5E3", red: "FFFDE2E1", amber: "FFFFF1D6", gray: "FFF1F3F5" } as const;
 const fill = (row: ExcelJS.Row, argb: string) => {
@@ -158,6 +158,15 @@ export async function buildCompareWorkbook(data: LoadedComparison): Promise<{ bu
     ...LINK_STATUSES.filter((x) => !x.includes("TMS")).map((x) => ({ header: LINK_LABEL[x], key: x, width: 12 })),
   ]);
   for (const r of c.byStation) st.addRow({ st: r.station, sites: r.sites.map((x) => data.siteName.get(x) ?? x).join(", "), f: r.fills.count, l: n(r.fills.litres), ...Object.fromEntries(LINK_STATUSES.map((x) => [x, r.statuses[x]?.count ?? null])) });
+  const sp = wb.addWorksheet("Fuel split");
+  header(sp, [
+    { header: "Category", key: "c", width: 22 }, { header: "Transactions", key: "n", width: 13 }, { header: "Litres", key: "l", width: 14, fmt: LITRES },
+    { header: "Pump amount", key: "a", width: 16, fmt: MONEY2 }, { header: "Litres invoiced, matching", key: "i", width: 16, fmt: LITRES },
+  ]);
+  for (const r of c.fuelSplit) {
+    const row = sp.addRow({ c: r.name, n: r.count, l: n(r.litres), a: n(r.amount), i: n(r.invoicedLitres) });
+    if (r.categoryId === "UNCATEGORISED" && r.count) row.font = { bold: true, color: { argb: "FFB42318" } };
+  }
   const dp = wb.addWorksheet("FMS-RPS depots");
   header(dp, [
     { header: "Export", key: "p", width: 8 }, { header: "Depot", key: "d", width: 26 }, { header: "Site", key: "site", width: 22 }, { header: "Txns", key: "f", width: 8 }, { header: "Litres", key: "l", width: 13, fmt: LITRES },

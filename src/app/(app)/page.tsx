@@ -197,6 +197,24 @@ function Overview({ data, href }: { data: LoadedComparison; href: Href }) {
         </div>
       </Card>
 
+      <Card title="Fuel split (FMS / RPS pump transactions)" actions={<span className="text-xs text-slate-500">Rules under Reference data → Fuel split</span>}>
+        <table className="data">
+          <thead><tr><th>Category</th><th className="num">Transactions</th><th className="num">Litres</th><th className="num">Share</th><th className="num">Pump amount</th><th className="num">Litres invoiced, matching</th></tr></thead>
+          <tbody>
+            {c.fuelSplit.map((r) => (
+              <tr key={r.categoryId} className={r.categoryId === "UNCATEGORISED" && r.count ? "font-semibold text-red-700" : ""}>
+                <td>{r.name}{r.categoryId === "UNCATEGORISED" && r.count ? <> · <Link className="underline" href="/reference?tab=split">add a rule</Link></> : ""}</td>
+                <td className="num">{n(r.count)}</td>
+                <td className="num">{fmtL(r.litres)}</td>
+                <td className="num">{pct(Number(r.litres.toString()), Number(s.system.litres.toString()))}</td>
+                <td className="num">{fmtR(r.amount)}</td>
+                <td className="num">{fmtL(r.invoicedLitres)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Card>
+
       <Card title="Day by day">
         <div className="overflow-auto">
           <table className="data">

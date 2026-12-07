@@ -16,7 +16,6 @@ export const SETTING_SCHEMAS = {
     contractPriceMismatch: z.enum(["ERROR", "WARNING"]).default("WARNING"),
     diagnosticDays: z.coerce.number().int().min(0).max(7).default(1),
     diagnosticMaxCombination: z.coerce.number().int().min(1).max(3).default(3),
-    allowSelfApproval: z.boolean().default(false),
     autoConfirmTextInvoices: z.boolean().default(true),
   }),
   /** TMS <-> FMS/RPS comparison */
@@ -52,7 +51,6 @@ export const SETTING_SCHEMAS = {
     /** Model for the cross-check; empty = same as the OCR model. A different model makes shared mistakes less likely. */
     crossCheckModel: z.string().default(""),
     /** AI drafts set-up for new suppliers, layouts, CSV formats, categories and depots (applied only by a person). */
-    assistEnabled: z.boolean().default(true),
   }),
 } as const;
 

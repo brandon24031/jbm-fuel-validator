@@ -7,11 +7,8 @@ export const PERMISSIONS = {
   "imports.upload": "Upload transaction exports",
   "invoices.upload": "Upload invoice PDFs and enter invoices manually",
   "invoices.review": "Confirm, reject or supersede invoices",
-  "batches.run": "Create and re-run validation batches",
-  "exceptions.resolve": "Resolve batch exceptions",
-  "batches.approve": "Approve validation batches",
-  "reports.view": "View imports, invoices, batches and reports",
-  "reports.export": "Export batch reports",
+  "reports.view": "View imports, invoices and the comparison",
+  "reports.export": "Export the comparison to Excel",
   "audit.view": "View the audit log",
 } as const;
 
@@ -22,16 +19,13 @@ export const SEED_ROLES: { name: string; description: string; permissions: Permi
   { name: "Admin", description: "Full access", permissions: ALL_PERMISSIONS },
   {
     name: "Approver",
-    description: "Validates and approves batches; maintains reference data",
-    permissions: [
-      "reference.manage", "imports.upload", "invoices.upload", "invoices.review", "batches.run",
-      "exceptions.resolve", "batches.approve", "reports.view", "reports.export", "audit.view",
-    ],
+    description: "Maintains reference data; uploads and reviews",
+    permissions: ["reference.manage", "imports.upload", "invoices.upload", "invoices.review", "reports.view", "reports.export", "audit.view"],
   },
   {
     name: "Validator",
-    description: "Uploads data, reviews invoices and runs batches",
-    permissions: ["imports.upload", "invoices.upload", "invoices.review", "batches.run", "exceptions.resolve", "reports.view", "reports.export"],
+    description: "Uploads data and reviews invoices",
+    permissions: ["imports.upload", "invoices.upload", "invoices.review", "reports.view", "reports.export"],
   },
   { name: "Viewer", description: "Read-only access to results", permissions: ["reports.view"] },
 ];

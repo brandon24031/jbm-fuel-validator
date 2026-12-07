@@ -3,7 +3,6 @@ import { requirePagePermission } from "@/lib/server/auth";
 import { prisma } from "@/lib/server/db";
 import { Card, PageHeader, dt, Empty, Badge } from "@/components/ui";
 import { TransactionUpload } from "./TransactionUpload";
-import { getSetting } from "@/lib/server/settings";
 
 export default async function ImportsPage() {
   const user = await requirePagePermission("reports.view");
@@ -20,13 +19,12 @@ export default async function ImportsPage() {
     { source: "TMS fills", from: tmsCov._min.date, to: tmsCov._max.date, count: tmsCov._count },
     ...txCov.map((x) => ({ source: `${x.profileCode} transactions`, from: x._min.businessDate, to: x._max.businessDate, count: x._count })),
   ];
-  const canSuggest = user.permissions.has("reference.manage") && (await getSetting("ocr")).assistEnabled;
   return (
     <>
       <PageHeader title="Imports" subtitle="TMS diesel summaries (the fleet’s own fill records) and the FMS / RPS pump transaction exports" />
       {user.permissions.has("imports.upload") && (
         <Card title="Import exports">
-          <TransactionUpload fleetGroups={accounts.map((a) => a.code)} canSuggest={canSuggest} />
+          <TransactionUpload fleetGroups={accounts.map((a) => a.code)} />
         </Card>
       )}
       <Card title="What is loaded">

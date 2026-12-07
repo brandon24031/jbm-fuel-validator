@@ -51,12 +51,3 @@ export async function callOpenRouterJson(opts: {
     throw new Error("The AI response was not valid JSON");
   }
 }
-
-/** Model used to draft set-up suggestions (the main AI model). */
-export async function assistModel(): Promise<string> {
-  const s = await getSetting("ocr");
-  if (!s.assistEnabled) throw new Error("AI set-up suggestions are switched off in Settings");
-  if (!s.model) throw new Error("No OpenRouter model is configured in Settings");
-  if (!s.apiKeyEncrypted) throw new Error("No OpenRouter API key is configured in Settings");
-  return s.model;
-}

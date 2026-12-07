@@ -8,8 +8,6 @@ import { resolveInvoice } from "@/lib/reconcile/resolve";
 import { checkInvoiceArithmetic } from "@/lib/ingest/invoice/checks";
 import { Card, PageHeader, dt, StatusBadge, fmtL, fmtR, fmtNum, Badge } from "@/components/ui";
 import { reviewInvoiceAction, rerunCrossCheckAction } from "@/app/actions/invoices";
-import { suggestInvoiceSetupAction } from "@/app/actions/assist";
-import { getSetting } from "@/lib/server/settings";
 import type { CrossCheckRecord } from "@/lib/server/crosscheck";
 
 export default async function InvoiceDetail({ params }: { params: Promise<{ id: string }> }) {
@@ -23,12 +21,10 @@ export default async function InvoiceDetail({ params }: { params: Promise<{ id: 
   const arithmetic = checkInvoiceArithmetic(domain);
   const issues = inv.checkIssues as { code: string; message: string }[];
   const versions = await prisma.invoice.findMany({ where: { number: inv.number, id: { not: inv.id } }, include: { lines: true }, orderBy: { createdAt: "asc" } });
-  const usedIn = await prisma.batchMatch.findMany({ where: { invoiceId: inv.id }, distinct: ["batchId"], select: { batch: { select: { id: true, number: true, version: true, status: true } } } });
   const name = (list: { id: string; name: string }[], i: string | null) => (i ? (list.find((x) => x.id === i)?.name ?? i) : "—");
   const canReview = user.permissions.has("invoices.review") && (inv.reviewStatus === "PENDING" || inv.reviewStatus === "CONFIRMED");
   const activeOthers = versions.filter((v) => v.reviewStatus === "PENDING" || v.reviewStatus === "CONFIRMED");
   const cc = inv.crossCheck as CrossCheckRecord | null;
-  const canSuggest = !res.ok && user.permissions.has("reference.manage") && (await getSetting("ocr")).assistEnabled && (inv.reviewStatus === "PENDING" || inv.reviewStatus === "CONFIRMED");
   const pdfUrl = inv.importFileId ? `/api/files/${inv.importFileId}#page=${inv.sourcePages[0] ?? 1}` : null;
 
   return (
@@ -52,7 +48,6 @@ export default async function InvoiceDetail({ params }: { params: Promise<{ id: 
               <dd>
                 {name(ref.suppliers, res.supplierId)} / {name(ref.sites, res.siteId)} / {name(ref.accounts, res.accountId)}
                 {!res.ok && <div className="text-red-700">{res.errors.join("; ")}. Fix this under Reference data.</div>}
-                {canSuggest && <form action={suggestInvoiceSetupAction} className="mt-1"><input type="hidden" name="invoiceId" value={inv.id} /><button className="btn btn-secondary btn-sm">Suggest the set-up with AI</button></form>}
               </dd>
             </dl>
           </Card>
@@ -88,7 +83,7 @@ export default async function InvoiceDetail({ params }: { params: Promise<{ id: 
               <>
                 <p className="mb-2 text-sm text-red-800">The AI read the PDF differently. Check these fields against the PDF before confirming; a note is required to confirm.</p>
                 <table className="data">
-                  <thead><tr><th>Field</th><th>Stored (used in batches)</th><th>AI read</th></tr></thead>
+                  <thead><tr><th>Field</th><th>Stored (used in the comparison)</th><th>AI read</th></tr></thead>
                   <tbody>{(cc?.differences ?? []).map((d, i) => <tr key={i}><td>{d.field}</td><td className="font-medium">{d.stored}</td><td className="text-red-800">{d.ai}</td></tr>)}</tbody>
                 </table>
               </>
@@ -124,11 +119,6 @@ export default async function InvoiceDetail({ params }: { params: Promise<{ id: 
               </table>
             </Card>
           )}
-          {usedIn.length > 0 && (
-            <Card title="Used in batches">
-              <div className="flex flex-wrap gap-3 text-sm">{usedIn.map(({ batch: b }) => <Link key={b.id} className="underline" href={`/batches/${b.id}`}>#{b.number} v{b.version} <StatusBadge status={b.status} /></Link>)}</div>
-            </Card>
-          )}
           <Card title="Review">
             {inv.reviewedBy && <p className="mb-3 text-sm text-slate-600">Last review: {inv.reviewStatus} by {inv.reviewedBy}, {dt(inv.reviewedAt)}{inv.reviewNote ? `: "${inv.reviewNote}"` : ""}</p>}
             {canReview ? (
@@ -143,7 +133,7 @@ export default async function InvoiceDetail({ params }: { params: Promise<{ id: 
                   {activeOthers.length > 0 && <button name="action" value="SUPERSEDE_OTHERS" className="btn">This version replaces the others</button>}
                   <button name="action" value="REJECT" className="btn btn-danger">Reject</button>
                 </div>
-                {activeOthers.length > 0 && <p className="text-xs text-amber-800"><Badge tone="amber">Version conflict</Badge> The supplier issued this invoice number more than once with different contents. No version is used in batches until one replaces the others.</p>}
+                {activeOthers.length > 0 && <p className="text-xs text-amber-800"><Badge tone="amber">Version conflict</Badge> The supplier issued this invoice number more than once with different contents. No version is used in the comparison until one replaces the others.</p>}
               </form>
             ) : <p className="text-sm text-slate-500">{inv.reviewStatus === "PENDING" ? "Waiting for a reviewer." : "No further review actions."}</p>}
           </Card>
