@@ -21,7 +21,7 @@ function tms(reg: string, date: string, litres: string, station = "JBM Kuruman [
   return {
     id: `t${String(seq).padStart(4, "0")}`, sourceFile: "tms.csv", sourceRow: seq, fleetNumber: `AF - ${reg}`, registration: reg, regKey: regKey(reg),
     controller: "", driver: "", employeeNumber: "", date, dateTime: `${date}T${time ?? "00:00:00"}`, hasTime: !!time, station, litres: new Decimal(litres),
-    previousOdometer: null, currentOdometer: null, fuelPrice: null, fuelCost: null, company: "", source: "TMS", capturedAt: `${date}T12:00:00`, updatedAt: null,
+    previousOdometer: null, currentOdometer: null, fuelPrice: null, fuelCost: null, company: "", source: "TMS", capturedAt: `${date}T12:00:00`, updatedAt: null, kind: "FLEET", order: null,
   };
 }
 function pump(reg: string, date: string, litres: string, time = "10:00:00", depot = "JBM Kuruman"): FuelTransaction {

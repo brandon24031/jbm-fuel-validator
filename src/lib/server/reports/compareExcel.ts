@@ -40,7 +40,8 @@ export async function buildCompareWorkbook(data: LoadedComparison): Promise<{ bu
     return r;
   };
   head(["Totals", "Records", "Litres"]);
-  line("TMS fills", s.tms.count, s.tms.litres);
+  line("TMS fills", s.tms.count - s.tmsOrders.count, s.tms.litres.minus(s.tmsOrders.litres));
+  line("TMS subcontractor orders", s.tmsOrders.count, s.tmsOrders.litres);
   line("FMS / RPS transactions", s.system.count, s.system.litres);
   line("Invoiced (confirmed invoice lines)", c.invoiceResult.totals.invoiceLinesInScope, s.invoicedLitres);
   ws.addRow([]);
@@ -91,8 +92,9 @@ export async function buildCompareWorkbook(data: LoadedComparison): Promise<{ bu
     { header: "Pump date", key: "sdate", width: 17 }, { header: "Export · depot", key: "sdep", width: 26 }, { header: "Transaction #", key: "sid", width: 14 },
     { header: "Pump litres", key: "sl", width: 12, fmt: LITRES },
     { header: "Pump − TMS litres", key: "diff", width: 13, fmt: LITRES }, { header: "Days apart", key: "days", width: 8 },
-    { header: "Invoice result", key: "inv", width: 22 }, { header: "Invoice #", key: "invno", width: 14 },
+    { header: "Invoice result", key: "inv", width: 22 }, { header: "Invoice #", key: "invno", width: 14 }, { header: "Notes", key: "notes", width: 26 },
   ];
+  const FLAG_TEXT = { STATION_DIFFERS: "station differs", REG_DIFFERS: "registration differs", REF_CONFLICT: "transaction ref ambiguous" } as const;
   const lineRow = (l: Link) => {
     const t = l.tmsIds.map((id) => c.tmsById.get(id)!);
     const x = l.systemIds.map((id) => c.txById.get(id)!);
@@ -101,12 +103,13 @@ export async function buildCompareWorkbook(data: LoadedComparison): Promise<{ bu
     return {
       status: LINK_LABEL[l.status], gap: GAP_STATUSES.has(l.status) ? "yes" : "", station: l.flags.includes("STATION_DIFFERS") ? "yes" : "",
       date: l.date, reg: t[0]?.registration ?? x[0]?.registration ?? "", fleet: t[0]?.fleetNumber || x[0]?.vehicle || "",
-      tdate: j(t.map((r) => (r.hasTime ? r.dateTime.replace("T", " ").slice(0, 16) : r.date))), tst: j([...new Set(t.map((r) => r.station))]), tsrc: j([...new Set(t.map((r) => r.source))]), tdrv: j([...new Set(t.map((r) => r.driver))]),
+      tdate: j(t.map((r) => (r.hasTime ? r.dateTime.replace("T", " ").slice(0, 16) : r.date))), tst: j([...new Set(t.map((r) => (r.order ? `${r.order.subcontractor || "Order"} · ${r.order.number}` : r.station)))]), tsrc: j([...new Set(t.map((r) => r.source))]), tdrv: j([...new Set(t.map((r) => r.driver))]),
       tl: t.length ? n(l.tmsLitres) : null,
       sdate: j(x.map((r) => r.timestamp.replace("T", " ").slice(0, 16))), sdep: j([...new Set(x.map((r) => `${r.profileCode} · ${r.depot}`))]), sid: j(x.map((r) => r.externalId)),
       sl: x.length ? n(l.systemLitres) : null,
       diff: l.difference ? n(l.difference) : null, days: l.tmsIds.length && l.systemIds.length ? l.dayGap : null,
       inv: j([...new Set(inv.map((i) => INVOICE_STAGE_LABEL[i?.stage ?? "NOT_CHECKED"]))]), invno: j([...new Set(inv.map((i) => i?.invoiceNumber ?? "").filter(Boolean))]),
+      notes: j([...l.flags.map((f) => FLAG_TEXT[f]), ...t.filter((r) => r.order && !r.order.transactionRef).map((r) => `ordered ${r.order!.orderedLitres?.toFixed() ?? "?"} L`)]),
     };
   };
   const addLines = (name: string, links: Link[]) => {
@@ -166,6 +169,19 @@ export async function buildCompareWorkbook(data: LoadedComparison): Promise<{ bu
   for (const r of c.fuelSplit) {
     const row = sp.addRow({ c: r.name, n: r.count, l: n(r.litres), a: n(r.amount), i: n(r.invoicedLitres) });
     if (r.categoryId === "UNCATEGORISED" && r.count) row.font = { bold: true, color: { argb: "FFB42318" } };
+  }
+  if (c.bySubcontractor.length) {
+    const sc = wb.addWorksheet("Subcontractors");
+    header(sc, [
+      { header: "Subcontractor", key: "s", width: 40 }, { header: "Fills", key: "f", width: 8 }, { header: "Litres", key: "l", width: 13, fmt: LITRES },
+      { header: "Matched", key: "m", width: 9 }, { header: "Gaps", key: "g", width: 7 }, { header: "Not filled", key: "o", width: 10 }, { header: "Litres ordered, not filled", key: "ol", width: 14, fmt: LITRES },
+    ]);
+    for (const r of c.bySubcontractor) {
+      const cnt = (set: Set<string>) => [...set].reduce((a, st) => a + (r.statuses[st as keyof typeof r.statuses]?.count ?? 0), 0);
+      const open = r.statuses.ORDER_OPEN?.count ?? 0;
+      const row = sc.addRow({ s: r.name || "Order not in the export", f: r.records.count - open, l: n(r.records.litres), m: cnt(MATCHED_STATUSES), g: cnt(GAP_STATUSES), o: open, ol: n(r.openOrderedLitres) });
+      if (cnt(GAP_STATUSES)) fill(row, FILL.amber);
+    }
   }
   const dp = wb.addWorksheet("FMS-RPS depots");
   header(dp, [

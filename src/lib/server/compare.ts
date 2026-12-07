@@ -1,11 +1,12 @@
 import "server-only";
 import { cache } from "react";
 import { compare, type Comparison } from "@/lib/compare/pipeline";
-import type { TmsRecord } from "@/lib/ingest/tms";
+import { tracksVehicle, type TmsKind, type TmsRecord } from "@/lib/ingest/tms";
+import { refNumber } from "@/lib/compare/tmsMatch";
 import { prisma } from "./db";
 import { loadReferenceData } from "./reference";
 import { getSetting, toCompareSettings, toValidationSettings } from "./settings";
-import { dec, decOrNull, invoiceToDomain, txnToDomain } from "./convert";
+import { invoiceToDomain, tmsToDomain, txnToDomain } from "./convert";
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -56,39 +57,22 @@ export const loadComparison = cache(async (from: string, to: string): Promise<Lo
     prisma.invoice.findMany({ where: { reviewStatus: "CONFIRMED", date: { gte: from, lte: to } }, include: { lines: true, importFile: { select: { originalName: true } } } }),
     prisma.invoice.count({ where: { reviewStatus: "PENDING", date: { gte: from, lte: to } } }),
     prisma.site.findMany({ select: { id: true, name: true, tmsStationNames: true, needsSetup: true, discoveredFrom: true, _count: { select: { mappingRules: { where: { exclude: false } } } } }, orderBy: { name: "asc" } }),
-    prisma.tmsRecord.findMany({ distinct: ["regKey"], select: { regKey: true } }),
-    prisma.tmsRecord.aggregate({ _min: { date: true }, _max: { date: true } }),
+    prisma.tmsRecord.groupBy({ by: ["regKey", "kind", "subcontractor"] }),
+    prisma.tmsRecord.groupBy({ by: ["kind"], _min: { date: true }, _max: { date: true }, orderBy: { kind: "asc" } }),
     prisma.fuelTransaction.groupBy({ by: ["profileCode"], _min: { businessDate: true }, _max: { businessDate: true } }),
     prisma.invoice.aggregate({ where: { reviewStatus: "CONFIRMED" }, _min: { date: true }, _max: { date: true } }),
   ]);
-  const tms: TmsRecord[] = tmsRows.map((t) => ({
-    id: t.id,
-    sourceFile: t.importFile.originalName,
-    sourceRow: t.sourceRow,
-    fleetNumber: t.fleetNumber,
-    registration: t.registration,
-    regKey: t.regKey,
-    controller: t.controller,
-    driver: t.driver,
-    employeeNumber: t.employeeNumber,
-    date: t.date,
-    dateTime: t.dateTime,
-    hasTime: t.hasTime,
-    station: t.station,
-    litres: dec(t.litres),
-    previousOdometer: decOrNull(t.previousOdometer),
-    currentOdometer: decOrNull(t.currentOdometer),
-    fuelPrice: decOrNull(t.fuelPrice),
-    fuelCost: decOrNull(t.fuelCost),
-    company: t.company,
-    source: t.source,
-    capturedAt: t.capturedAt,
-    updatedAt: t.updatedAt,
-  }));
+  const tms: TmsRecord[] = tmsRows.map((t) => tmsToDomain(t, t.importFile.originalName));
+  // The pump record an order's fill refers to, when it is dated outside the loaded window.
+  const loaded = new Set([...txRows, ...altRows].map((x) => x.id));
+  const refs = [...new Set(tms.flatMap((t) => (t.order?.transactionRef ? [refNumber(t.order.transactionRef)] : [])))];
+  const refRows = refs.length
+    ? (await prisma.fuelTransaction.findMany({ where: { externalId: { in: refs } }, include: { importFile: { select: { originalName: true } } } })).filter((x) => !loaded.has(x.id))
+    : [];
   const c = compare({
     period: { from, to },
     tms,
-    transactions: [...txRows, ...altRows].map(txnToDomain),
+    transactions: [...txRows, ...altRows, ...refRows].map(txnToDomain),
     invoices: invRows.map(invoiceToDomain),
     reference,
     validation: vs,
@@ -96,12 +80,15 @@ export const loadComparison = cache(async (from: string, to: string): Promise<Lo
     // A TMS station is compared only once its site has an FMS/RPS export (a depot mapped to it); until then its
     // fills are "station has no FMS/RPS export", never gaps.
     tmsStations: sites.filter((s) => s._count.mappingRules > 0).map((s) => ({ siteId: s.id, names: s.tmsStationNames })),
-    tmsVehicles: new Set(vehicles.map((v) => v.regKey)),
+    tmsVehicles: new Set(vehicles.filter((v) => tracksVehicle({ kind: v.kind as TmsKind, order: { subcontractor: v.subcontractor ?? "" } })).map((v) => v.regKey)),
   });
   return {
     c,
     pendingInvoices,
-    coverage: [{ source: "TMS", from: tmsCov._min.date, to: tmsCov._max.date }, ...txCov.map((x) => ({ source: x.profileCode, from: x._min.businessDate, to: x._max.businessDate })), { source: "Invoices", from: invCov._min.date, to: invCov._max.date }],
+    coverage: [
+      { source: "TMS", from: tmsCov.find((x) => x.kind === "FLEET")?._min.date ?? null, to: tmsCov.find((x) => x.kind === "FLEET")?._max.date ?? null },
+      ...tmsCov.filter((x) => x.kind === "SUBCONTRACTOR").map((x) => ({ source: "TMS orders", from: x._min.date, to: x._max.date })),
+      ...txCov.map((x) => ({ source: x.profileCode, from: x._min.businessDate, to: x._max.businessDate })), { source: "Invoices", from: invCov._min.date, to: invCov._max.date }],
     siteName: new Map(sites.map((s) => [s.id, s.name])),
     newSites: sites.filter((s) => s.needsSetup).map((s) => ({ id: s.id, name: s.name, discoveredFrom: s.discoveredFrom })),
     accountName: new Map(reference.accounts.map((a) => [a.id, a.name])),

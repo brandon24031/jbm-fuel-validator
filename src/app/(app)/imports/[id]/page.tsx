@@ -55,6 +55,7 @@ async function TmsImportDetail({ id }: { id: string }) {
     prisma.tmsRecord.aggregate({ where: { importFileId: id }, _min: { date: true }, _max: { date: true } }),
   ]);
   const issues = f.issues as { row: number; severity: string; code: string; message: string }[];
+  if (f.profileCode === "TMS_ORDERS") return <OrderImportDetail f={f} count={count} rows={fills} range={range._min.date ? `${range._min.date} → ${range._max.date}` : ""} issues={issues} />;
   return (
     <>
       <PageHeader
@@ -83,6 +84,47 @@ async function TmsImportDetail({ id }: { id: string }) {
                 <tr key={t.id}>
                   <td>{t.sourceRow}</td><td>{t.hasTime ? t.dateTime.replace("T", " ") : t.date}</td><td>{t.fleetNumber}</td><td>{t.registration}</td><td>{t.station}</td>
                   <td className="num">{fmtL(t.litres)}</td><td>{t.driver}</td><td>{t.company}</td><td>{t.source}</td><td>{t.capturedAt.replace("T", " ")}</td><td>{t.updatedAt?.replace("T", " ") ?? ""}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+    </>
+  );
+}
+
+type DbImportFile = Awaited<ReturnType<typeof prisma.importFile.findUniqueOrThrow>>;
+type DbTms = Awaited<ReturnType<typeof prisma.tmsRecord.findMany>>[number];
+
+function OrderImportDetail({ f, count, rows, range, issues }: { f: DbImportFile; count: number; rows: DbTms[]; range: string; issues: { row: number; severity: string; code: string; message: string }[] }) {
+  return (
+    <>
+      <PageHeader
+        title={f.originalName}
+        subtitle={<>TMS order export · {f.rowCount} orders · uploaded by {f.uploadedBy}, {dt(f.uploadedAt)}</>}
+        actions={<a className="btn btn-secondary" href={`/api/files/${f.id}?download`}>Download original</a>}
+      />
+      {count < f.insertedCount && (
+        <div className="mb-4 rounded-md border border-slate-300 bg-slate-50 px-4 py-2.5 text-sm">{f.insertedCount - count} order record(s) from this file were replaced by a later import.</div>
+      )}
+      {issues.length > 0 && (
+        <Card title={`Import notes (${issues.length})`}>
+          <ul className="max-h-60 list-disc overflow-auto pl-5 text-xs">
+            {issues.map((x, i) => <li key={i}>{x.row ? `Row ${x.row}: ` : ""}<StatusBadge status={x.severity} /> [{x.code}] {x.message}</li>)}
+          </ul>
+        </Card>
+      )}
+      <Card title={`Orders stored from this file (${count}${range ? `, ${range}` : ""})${count > TMS_SHOWN ? `: first ${TMS_SHOWN} shown` : ""}`}>
+        <div className="max-h-[70vh] overflow-auto">
+          <table className="data">
+            <thead><tr><th>Row</th><th>Date</th><th>Order #</th><th>Subcontractor</th><th>Registration</th><th>Status</th><th className="num">Ordered</th><th>Transaction</th><th className="num">Litres filled</th><th>Depot</th></tr></thead>
+            <tbody>
+              {rows.map((t) => (
+                <tr key={t.id}>
+                  <td>{t.sourceRow}</td><td>{t.dateTime.replace("T", " ")}</td><td>{t.orderNumber}</td><td>{t.subcontractor}</td><td>{t.registration}</td><td>{t.orderStatus}</td>
+                  <td className="num">{t.orderedLitres ? fmtL(t.orderedLitres) : ""}</td><td>{t.transactionRef ?? <span className="text-slate-500">not filled</span>}</td>
+                  <td className="num">{t.transactionRef ? fmtL(t.litres) : ""}</td><td>{t.station}</td>
                 </tr>
               ))}
             </tbody>

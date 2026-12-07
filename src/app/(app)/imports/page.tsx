@@ -12,11 +12,11 @@ export default async function ImportsPage() {
   const range = new Map([...ranges.map((r) => [r.importFileId, `${r._min.businessDate} → ${r._max.businessDate}`] as const), ...tmsRanges.map((r) => [r.importFileId, `${r._min.date} → ${r._max.date}`] as const)]);
   const accounts = await prisma.fleetAccount.findMany({ orderBy: { code: "asc" } });
   const [tmsCov, txCov] = await Promise.all([
-    prisma.tmsRecord.aggregate({ _min: { date: true }, _max: { date: true }, _count: true }),
+    prisma.tmsRecord.groupBy({ by: ["kind"], _min: { date: true }, _max: { date: true }, _count: true, orderBy: { kind: "asc" } }),
     prisma.fuelTransaction.groupBy({ by: ["profileCode"], _min: { businessDate: true }, _max: { businessDate: true }, _count: true, orderBy: { profileCode: "asc" } }),
   ]);
   const loaded = [
-    { source: "TMS fills", from: tmsCov._min.date, to: tmsCov._max.date, count: tmsCov._count },
+    ...tmsCov.map((x) => ({ source: x.kind === "SUBCONTRACTOR" ? "TMS subcontractor orders" : "TMS fills", from: x._min.date, to: x._max.date, count: x._count })),
     ...txCov.map((x) => ({ source: `${x.profileCode} transactions`, from: x._min.businessDate, to: x._max.businessDate, count: x._count })),
   ];
   return (
@@ -48,7 +48,7 @@ export default async function ImportsPage() {
                 return (
                   <tr key={f.id}>
                     <td><Link className="underline" href={`/imports/${f.id}`}>{f.originalName}</Link></td>
-                    <td>{f.kind === "TMS" ? "TMS" : f.profileCode}</td>
+                    <td>{f.profileCode === "TMS_ORDERS" ? "TMS orders" : f.kind === "TMS" ? "TMS" : f.profileCode}</td>
                     <td>{f.kind === "TMS" ? "—" : (f.fleetGroup ?? "per row")}</td>
                     <td>{range.get(f.id) ?? (f.kind === "TMS" ? "replaced" : "—")}</td>
                     <td className="num">{f.rowCount}</td>

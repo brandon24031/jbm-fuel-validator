@@ -12,7 +12,7 @@ import type { FuelTransaction, Invoice, IsoDate, ReferenceData, ValidationSettin
 import { reconcile, type BatchResult, type MatchResult, type MatchStatus } from "@/lib/reconcile/engine";
 import { resolveTransaction } from "@/lib/reconcile/resolve";
 import { categorize, UNCATEGORISED, UNCATEGORISED_NAME } from "@/lib/reconcile/categorize";
-import { regKey, type TmsRecord } from "@/lib/ingest/tms";
+import { isSubcontractor, regKey, type TmsRecord } from "@/lib/ingest/tms";
 import { GAP_STATUSES, LINK_STATUSES, MATCHED_STATUSES, matchTms, stationKey, type CompareSettings, type Link, type LinkStatus } from "./tmsMatch";
 
 /** What happened to a pump transaction at the invoice stage. */
@@ -100,6 +100,21 @@ export interface SiteRow {
   invoice: Partial<Record<InvoiceStage, Tally>>;
 }
 
+/** Fuel-split category of a pump transaction the TMS links to a subcontractor's diesel order (whatever account
+ * it was pumped on). Applies only when a category with this id is configured. */
+export const SUBCONTRACTOR_CATEGORY_ID = "SUBCONTRACTORS";
+
+/** Subcontractor diesel orders (TMS order export), per subcontractor. */
+export interface SubcontractorRow {
+  /** Blank = fills whose order is not in the imported exports */
+  name: string;
+  /** All order records in the period (fills + open orders); litres = litres dispensed */
+  records: Tally;
+  statuses: Partial<Record<LinkStatus, Tally>>;
+  /** Litres ordered on the open orders */
+  openOrderedLitres: Decimal;
+}
+
 /** One fuel-split category over the period's pump transactions (rules under Reference data -> Fuel split). */
 export interface SplitRow {
   categoryId: string;
@@ -122,6 +137,8 @@ export interface Comparison {
   groupByKey: Map<string, MatchResult>;
   summary: {
     tms: Tally;
+    /** Of the TMS records: subcontractor diesel orders (fills and open orders) */
+    tmsOrders: Tally;
     system: Tally;
     tmsByStatus: Record<LinkStatus, Tally>;
     systemByStatus: Record<LinkStatus, Tally>;
@@ -139,6 +156,7 @@ export interface Comparison {
   byStation: StationRow[];
   bySite: SiteRow[];
   fuelSplit: SplitRow[];
+  bySubcontractor: SubcontractorRow[];
   integrity: { ok: boolean; failures: string[] };
 }
 
@@ -207,8 +225,10 @@ export function compare(input: ComparisonInput): Comparison {
   const linksByStatus = byStatus(() => 0);
   for (const l of links) linksByStatus[l.status]++;
   const tmsTotal = tally();
+  const tmsOrders = tally();
   for (const t of tmsIn) {
     add(tmsTotal, t.litres);
+    if (t.kind === "SUBCONTRACTOR") add(tmsOrders, t.litres);
     add(tmsByStatus[linkOfTms.get(t.id)!.status], t.litres);
   }
   const systemTotal = tally();
@@ -256,6 +276,7 @@ export function compare(input: ComparisonInput): Comparison {
     add(v.tms, t.litres);
     v.registration ||= t.registration;
     v.fleetNumber ||= t.fleetNumber;
+    v.vehicle ||= t.order?.subcontractor ?? "";
   }
   for (const t of txIn) {
     const v = veh(regKey(t.registration));
@@ -274,6 +295,7 @@ export function compare(input: ComparisonInput): Comparison {
   /* ---------------- By TMS station / by FMS-RPS depot ---------------- */
   const stations = new Map<string, StationRow>();
   for (const t of tmsIn) {
+    if (t.kind === "SUBCONTRACTOR") continue; // orders have their own table (bySubcontractor)
     const k = stationKey(t.station);
     if (!stations.has(k)) stations.set(k, { station: t.station, sites: [...(stationSites.get(k) ?? [])].sort(), fills: tally(), statuses: {} });
     const row = stations.get(k)!;
@@ -294,15 +316,34 @@ export function compare(input: ComparisonInput): Comparison {
   }
   const bySite = [...sites.values()].sort((a, b) => b.system.count - a.system.count || (a.depot < b.depot ? -1 : 1));
 
-  /* ---------------- Integrity ---------------- */
+  /* ---------------- Subcontractor orders ---------------- */
+  const subs = new Map<string, SubcontractorRow>();
+  for (const t of tmsIn) {
+    if (t.kind !== "SUBCONTRACTOR") continue;
+    const name = t.order?.subcontractor.trim() ?? "";
+    const k = name.toUpperCase();
+    if (!subs.has(k)) subs.set(k, { name, records: tally(), statuses: {}, openOrderedLitres: ZERO });
+    const row = subs.get(k)!;
+    add(row.records, t.litres);
+    const st = linkOfTms.get(t.id)!.status;
+    add((row.statuses[st] ??= tally()), t.litres);
+    if (st === "ORDER_OPEN") row.openOrderedLitres = row.openOrderedLitres.plus(t.order?.orderedLitres ?? ZERO);
+  }
+  const bySubcontractor = [...subs.values()].sort((a, b) => (a.name === "" ? 1 : b.name === "" ? -1 : b.records.litres.cmp(a.records.litres) || (a.name < b.name ? -1 : 1)));
+
   /* ---------------- Fuel split ---------------- */
+  // A pump transaction the TMS links to a subcontractor's order is a subcontractor fill, whatever account it was
+  // pumped on (subcontractors fill on our Combined account too). Everything else goes by the category rules.
+  const subCategory = input.reference.categories.some((c) => c.id === SUBCONTRACTOR_CATEGORY_ID);
+  const subcontractorTx = new Set<string>();
+  if (subCategory) for (const l of links) if (l.systemIds.length && l.tmsIds.some((id) => isSubcontractor(tmsById.get(id)!.order))) for (const id of l.systemIds) subcontractorTx.add(id);
   // Every pump transaction of the period in exactly one category; no rule = Uncategorised (never a default).
   const splitIds = [...input.reference.categories.map((c) => c.id), UNCATEGORISED];
   const split = new Map<string, SplitRow>(
     splitIds.map((id) => [id, { categoryId: id, name: input.reference.categories.find((c) => c.id === id)?.name ?? UNCATEGORISED_NAME, count: 0, litres: ZERO, amount: ZERO, invoicedLitres: ZERO }]),
   );
   for (const t of txIn) {
-    const r = split.get(categorize(t, input.reference).categoryId) ?? split.get(UNCATEGORISED)!;
+    const r = split.get(subcontractorTx.has(t.id) ? SUBCONTRACTOR_CATEGORY_ID : categorize(t, input.reference).categoryId) ?? split.get(UNCATEGORISED)!;
     r.count++;
     r.litres = r.litres.plus(t.litres);
     r.amount = r.amount.plus(t.amount);
@@ -329,6 +370,7 @@ export function compare(input: ComparisonInput): Comparison {
     groupByKey,
     summary: {
       tms: tmsTotal,
+      tmsOrders,
       system: systemTotal,
       tmsByStatus,
       systemByStatus,
@@ -346,6 +388,7 @@ export function compare(input: ComparisonInput): Comparison {
     byStation,
     bySite,
     fuelSplit,
+    bySubcontractor,
     integrity: { ok: failures.length === 0, failures },
   };
 }

@@ -32,7 +32,42 @@ export interface TmsRecord {
   source: string;
   capturedAt: LocalTimestamp;
   updatedAt: LocalTimestamp | null;
+  /** FLEET = diesel summary fill; SUBCONTRACTOR = diesel order (see subcontractorOrders.ts) */
+  kind: TmsKind;
+  order: SubcontractorOrder | null;
 }
+
+export type TmsKind = "FLEET" | "SUBCONTRACTOR";
+
+export interface SubcontractorOrder {
+  /** Diesel order number ("AFB22456"); for a fill whose order is not in the export, the TMS order number */
+  number: string;
+  /** Blank when the export has only the fill (the order itself is not in the file) */
+  subcontractor: string;
+  client: string;
+  status: string;
+  orderedLitres: Decimal | null;
+  /** FMS / RPS transaction the TMS linked the fill to; null = order not filled yet */
+  transactionRef: string | null;
+  /** Order number the fill was dispensed against ("TMS Order #" without "OAFB-"); null when not filled */
+  fillOrderNumber: string | null;
+}
+
+/** Subcontractor name the TMS uses for Autoforce's own vehicles ordering through the order system. */
+export const OWN_FLEET_SUBCONTRACTOR = "AUTOFORCE";
+/** True when the order is for a real subcontractor (not blank, not Autoforce itself). */
+export const isSubcontractor = (o: SubcontractorOrder | null): boolean => {
+  const name = (o?.subcontractor ?? "").trim().toUpperCase();
+  return name !== "" && name !== OWN_FLEET_SUBCONTRACTOR;
+};
+
+/**
+ * Does this record make its vehicle one the TMS tracks (so a pump fill with no TMS record is a gap)? Every
+ * diesel-summary fill does; an order only for a real subcontractor (they must order to fill on our accounts).
+ * Autoforce's own vehicles use the order system only now and then, so their orders do not.
+ */
+export const tracksVehicle = (t: { kind: TmsKind; order: Pick<SubcontractorOrder, "subcontractor"> | null }): boolean =>
+  t.kind === "FLEET" || isSubcontractor(t.order as SubcontractorOrder | null);
 
 /** Columns that identify a TMS export (all must be present). */
 export const TMS_HEADERS = ["Fleet #", "Fleet Registration", "Date", "Station", "Litres", "Captured Date/Time"] as const;
@@ -62,7 +97,7 @@ function validDate(y: number, m: number, d: number): boolean {
   return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
 }
 
-function parseTs(raw: string, column: string): { ts: LocalTimestamp; hasTime: boolean } {
+export function parseTs(raw: string, column: string): { ts: LocalTimestamp; hasTime: boolean } {
   const s = raw.trim();
   const m = TS_RE.exec(s);
   if (!m) throw new Error(`"${column}" is not a date-time: "${raw}"`);
@@ -145,6 +180,8 @@ export function importTmsCsv(text: string, fileName: string): TmsImportResult {
         source: get("Source"),
         capturedAt: captured,
         updatedAt: updatedRaw ? parseTs(updatedRaw, "Updated Date/Time").ts : null,
+        kind: "FLEET",
+        order: null,
       });
     } catch (e) {
       const msg = e instanceof DecimalParseError ? `Invalid number "${e.input}"` : (e as Error).message;

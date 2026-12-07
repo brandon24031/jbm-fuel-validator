@@ -15,6 +15,7 @@ export const LINK_TONE: Record<LinkStatus, Tone> = {
   NOT_IN_TMS: "red",
   OTHER_STATION: "gray",
   VEHICLE_NOT_IN_TMS: "gray",
+  ORDER_OPEN: "gray",
 };
 
 export const INVOICE_TONE: Record<InvoiceStage, Tone> = {
@@ -33,7 +34,8 @@ export const LINK_HELP: Record<LinkStatus, string> = {
   NOT_IN_EXPORTS: "TMS fill at an FMS/RPS station with no pump transaction",
   OTHER_STATION: "TMS fill at a station FMS/RPS do not cover: no pump transaction is expected",
   NOT_IN_TMS: "Pump transaction for a TMS vehicle with no TMS fill",
-  VEHICLE_NOT_IN_TMS: "Pump transaction for a vehicle the TMS does not track (equipment, bowsers, subcontractors)",
+  VEHICLE_NOT_IN_TMS: "Pump transaction for a vehicle the TMS does not track (equipment, bowsers)",
+  ORDER_OPEN: "Subcontractor diesel order in the TMS with no fill recorded",
 };
 
 export function LinkBadge({ status }: { status: LinkStatus }) {

@@ -37,5 +37,3 @@ export async function discoverSites(actor: Actor): Promise<SiteToCreate[]> {
   for (const s of todo) await audit(actor, "SITE_DISCOVERED", "Site", s.id, { name: s.name, discoveredFrom: s.discoveredFrom });
   return todo;
 }
-
-export const discoveredMessage = (s: SiteToCreate) => `New site for ${s.discoveredFrom}: set it up under Reference data → Sites.`;

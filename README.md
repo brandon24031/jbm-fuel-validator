@@ -59,7 +59,8 @@ delete the file afterwards.
 runs `scripts/e2e-compare.ts`: TMS + all FMS/RPS exports + invoices uploaded over HTTP, the November comparison
 checked against the hand-verified figures through the pages and the Excel export, a corrected TMS export replacing
 and then restoring fills, new sites created / completed / merged, a tolerance change, permissions, the audit trail,
-and that the previous workflow (batches, batch reports, AI suggestions) is gone.
+the subcontractor order exports (linking, fuel split, Subcontractors sheet), and that the previous workflow
+(batches, batch reports, AI suggestions) is gone.
 
 ## The comparison (v3, home page)
 Pick a period. One upload box (Imports) takes all three CSV exports; a TMS diesel summary is recognised by its
@@ -79,18 +80,33 @@ fills are corrected there), so a corrected export can simply be imported again.
 | In TMS, not in FMS/RPS *(gap)* | TMS fill at a station that is an FMS/RPS site, no pump record |
 | In FMS/RPS, not in TMS *(gap)* | pump record for a vehicle the TMS tracks, no TMS fill |
 | In TMS, other station | station that no site lists (e.g. Izusa Depo): no pump record expected |
-| Vehicle not in TMS | pump record for a vehicle that never appears in the TMS (equipment, bowsers, subcontractors) |
+| Vehicle not in TMS | pump record for a vehicle that never appears in the TMS (equipment, bowsers) |
+| Subcontractor order, not filled | TMS diesel order with no fill recorded against it |
 
 The TMS station is not used to match (drivers sometimes pick the wrong one); a matched line whose station is not the
 pump's site is flagged. Which TMS station is which site: Reference data → Sites → *TMS station names*. Tolerance,
 days apart and split size: Settings → Comparison.
+
+**Subcontractor orders (TMS diesel order export).** Subcontractors fill on our FMS / RPS accounts (Subcontractors
+and Combined) against a diesel order in the TMS. The order export (`export.csv`, recognised by its columns, same upload
+box) is a second kind of TMS record:
+- a filled order is linked to the pump record by the transaction the TMS recorded on it (`TXN-017165` = RPS 017165,
+  `2323811` = FMS), never by vehicle or litres: Matched / Litres differ (registration differences flagged), or
+  *In TMS, not in FMS/RPS* when that transaction is not in the exports;
+- an order with no fill is *Subcontractor order, not filled* (not a gap);
+- a pump fill for a subcontractor's vehicle with no order is *In FMS/RPS, not in TMS*. Autoforce's own vehicles
+  (subcontractor "AUTOFORCE") use orders only now and then, so their orders do not make the vehicle tracked;
+- in the fuel split a pump transaction linked to a subcontractor's order is **Subcontractors**, whatever account it was
+  pumped on.
+Weekly exports can be imported in any order: per transaction and per order the latest export wins, an open order never
+undoes a stored fill, and a fill row without its order keeps the order details already stored.
 
 **Step 2: FMS/RPS ↔ invoices** uses the validation engine below (groups per supplier × site × account × day × price
 against confirmed invoice lines); each pump transaction carries its group's result into Step 1's lines.
 
 Views: overview (flow, tiles per result, day by day, by TMS station, by depot), every line with filters (gaps by
 default), invoice groups, by vehicle. **Export Excel** gives the same as sheets (Summary, Day by day, Gaps, All lines,
-Invoice groups, Vehicles, TMS stations, FMS-RPS depots). Self-checks: every record in the period is in exactly one
+Invoice groups, Vehicles, TMS stations, Fuel split, Subcontractors, FMS-RPS depots). Self-checks: every record in the period is in exactly one
 line, totals tie, and the result is the same whatever order the rows arrive in (tests/compare.test.ts, including a
 golden run on the sample TMS export over the whole of November).
 

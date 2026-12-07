@@ -112,8 +112,7 @@ async function main() {
   check(t1.status === 200 && t1.body.ok === true && t1.body.profileCode === "TMS", `TMS export recognised and imported: ${t1.body.inserted} fills ${t1.body.from} -> ${t1.body.to}`);
   check(t1.body.inserted === 8646 && (await tmsCount()) === 8646, "all 8,646 TMS fills stored");
   const NEW_STATIONS = ["Britstown Quest [BRQ]", "Default Station", "Hanover [HAN]", "Izusa Depo", "Kalagadi Bowser", "Markman Astron [MAS]", "Postmansburg Vision Petroleim [PVP]", "Quattro Coligny", "Quattro Klerksdorp", "TFN Vryburg"];
-  const discoveredTms = (t1.body.issues as { code: string; message: string }[]).filter((i) => i.code === "SITE_DISCOVERED");
-  check(discoveredTms.length === NEW_STATIONS.length, `the import reports ${discoveredTms.length} TMS stations no site covered, each now a new site`);
+  check(t1.body.newSites === NEW_STATIONS.length, `the import reports ${t1.body.newSites} TMS stations no site covered, each now a new site`);
   const tmsSites = (await db.query(`SELECT name, "tmsStationNames", "needsSetup", "supplierId" FROM "Site" WHERE "discoveredFrom" LIKE 'TMS station%' ORDER BY name`)).rows;
   check(JSON.stringify(tmsSites.map((r) => r.name)) === JSON.stringify(NEW_STATIONS) && tmsSites.every((r) => r.needsSetup && r.supplierId === "UNASSIGNED" && r.tmsStationNames.length === 1), "new sites for Izusa Depo, Default Station, … (needs set-up, no supplier yet)");
   const t2 = await upload(validator, "/api/imports/transactions", tmsName, tmsBytes);
@@ -246,6 +245,36 @@ async function main() {
   check(after.status === 200 && afterHtml.includes("9 new sites to set up") && !afterHtml.includes("Self-check failed"), "after completing one and merging one, 9 new sites remain; self-checks pass");
   const e6 = await exportSummary(validator);
   check(Object.entries(GOLDEN).every(([k, v]) => e6.summary.get(k) === v), "the TMS comparison is unchanged by the merge (Deal Party fills are vehicles the TMS does not track)");
+
+  /* ---------------- Subcontractor orders (TMS diesel order export) ---------------- */
+  const ordDir = join(SAMPLE, "TMS_Subbies");
+  const ordFiles = readdirSync(ordDir).filter((f) => f.endsWith(".csv")).sort();
+  for (const f of ordFiles) {
+    const r = await upload(validator, "/api/imports/transactions", f, new Uint8Array(readFileSync(join(ordDir, f))));
+    check(r.status === 200 && r.body.ok === true && r.body.profileCode === "TMS_ORDERS", `order export ${f} recognised and imported: saved=${r.body.inserted} replaced=${r.body.replaced} already filled=${r.body.skipped}`);
+  }
+  const ordCount = (await db.query(`SELECT count(*)::int n, count("transactionRef")::int f FROM "TmsRecord" WHERE kind='SUBCONTRACTOR'`)).rows[0];
+  check(ordCount.n === 379 && ordCount.f === 302, `379 order records stored, 302 of them filled (${ordCount.n}, ${ordCount.f})`);
+  check((await tmsCount()) === 8646 + 379 && (await db.query(`SELECT count(*)::int n FROM "TmsRecord" WHERE kind='FLEET'`)).rows[0].n === 8646, "the diesel-summary fills are untouched by the order imports");
+  const again = await upload(validator, "/api/imports/transactions", ordFiles[0]!, new Uint8Array(readFileSync(join(ordDir, ordFiles[0]!))));
+  check(again.body.ok === false && JSON.stringify(again.body.issues).includes("FILE_ALREADY_IMPORTED"), "the same order export again is refused");
+  const oHtml = await (await fetch(`${BASE}/?${NOV}`, { headers: { cookie: viewer } })).text();
+  check(oHtml.includes("Subcontractors (TMS orders)") && oHtml.includes("Love Investments") && oHtml.includes("Subcontractor order, not filled") && !oHtml.includes("Self-check failed"), "the comparison shows the subcontractor orders; self-checks pass");
+  const oLines = await (await fetch(`${BASE}/?${NOV}&view=lines&status=orders&q=JHY835EC`, { headers: { cookie: viewer } })).text();
+  check(oLines.includes("LCR TRADING") && oLines.includes("In TMS, not in FMS/RPS"), "lines filter: subcontractor orders, with the order fills missing from the exports");
+  const e7 = await exportSummary(validator);
+  const ORDERS_GOLDEN: Record<string, number> = { ...GOLDEN, Matched: 2720, "In TMS, not in FMS/RPS": 45, "In FMS/RPS, not in TMS": 583, "Vehicle not in TMS": 220, "Subcontractor order, not filled": 66 };
+  for (const [label, want] of Object.entries(ORDERS_GOLDEN)) check(e7.summary.get(label) === want, `with orders, ${label}: ${e7.summary.get(label)} (verified ${want})`);
+  check(e7.summary.get("TMS fills") === 3631 && e7.summary.get("TMS subcontractor orders") === 316, `TMS fills ${e7.summary.get("TMS fills")}, subcontractor orders ${e7.summary.get("TMS subcontractor orders")}`);
+  let subsSplit = "";
+  e7.wb.getWorksheet("Fuel split")!.eachRow((row) => {
+    if (row.getCell(1).value === "Subcontractors") subsSplit = `${row.getCell(2).value} ${row.getCell(3).value}`;
+  });
+  check(subsSplit === "240 115890.33", `fuel split: Subcontractors ${subsSplit} (subcontractor fills on the Combined account move there)`);
+  check(!!e7.wb.getWorksheet("Subcontractors"), "Excel has a Subcontractors sheet");
+  const ordFile = (await db.query(`SELECT id FROM "ImportFile" WHERE "profileCode"='TMS_ORDERS' ORDER BY "uploadedAt" LIMIT 1`)).rows[0].id;
+  const oDetail = await fetch(`${BASE}/imports/${ordFile}`, { headers: { cookie: viewer } });
+  check(oDetail.status === 200 && (await oDetail.text()).includes("TMS order export"), "order import detail page");
 
   const audits = (await db.query(`SELECT action, count(*)::int n FROM "AuditLog" GROUP BY 1 ORDER BY 1`)).rows;
   console.log("      audit:", audits.map((a) => `${a.action}=${a.n}`).join(" "));

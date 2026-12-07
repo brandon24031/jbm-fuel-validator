@@ -23,7 +23,7 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
   const sp = await searchParams;
   const period = await comparePeriod(sp);
   const view = sp.view ?? "overview";
-  const [data, settings, tmsCount, txCount] = await Promise.all([loadComparison(period.from, period.to), getSetting("comparison"), prisma.tmsRecord.count(), prisma.fuelTransaction.count()]);
+  const [data, settings, tmsCount, txCount] = await Promise.all([loadComparison(period.from, period.to), getSetting("comparison"), prisma.tmsRecord.count({ where: { kind: "FLEET" } }), prisma.fuelTransaction.count()]);
   const { c } = data;
   const href = (p: Partial<SP>) => {
     const q = new URLSearchParams({ from: period.from, to: period.to });
@@ -87,7 +87,7 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
 
       {/* ------------------------- The flow ------------------------- */}
       <div className="mb-4 grid grid-cols-1 items-stretch gap-2 lg:grid-cols-[1fr_auto_1fr_auto_1fr]">
-        <FlowBox title="TMS" count={`${n(s.tms.count)} fills`} litres={s.tms.litres} note={<>At FMS/RPS stations: {fmtL(s.tms.litres.minus(s.tmsByStatus.OTHER_STATION.litres))} L</>} />
+        <FlowBox title="TMS" count={`${n(s.tms.count - s.tmsOrders.count)} fills${s.tmsOrders.count ? ` · ${n(s.tmsOrders.count)} orders` : ""}`} litres={s.tms.litres} note={<>At FMS/RPS stations: {fmtL(s.tms.litres.minus(s.tmsByStatus.OTHER_STATION.litres))} L</>} />
         <FlowArrow
           title="TMS ↔ FMS/RPS"
           ok={`${n(matchedLines)} matched`}
@@ -174,7 +174,7 @@ function Overview({ data, href }: { data: LoadedComparison; href: Href }) {
         <div className="mb-2 text-xs font-semibold text-red-700">Gaps to explain</div>
         <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-3">{(["LITRES_DIFFER", "NOT_IN_EXPORTS", "NOT_IN_TMS"] as LinkStatus[]).map(tile)}</div>
         <div className="mb-2 text-xs font-semibold text-slate-500">Not expected on the other side</div>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">{(["OTHER_STATION", "VEHICLE_NOT_IN_TMS"] as LinkStatus[]).map(tile)}</div>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">{(["OTHER_STATION", "VEHICLE_NOT_IN_TMS", "ORDER_OPEN"] as LinkStatus[]).map(tile)}</div>
       </Card>
 
       <Card title="Step 2: FMS / RPS pump transactions against confirmed invoices">
@@ -207,6 +207,34 @@ function Overview({ data, href }: { data: LoadedComparison; href: Href }) {
           </tbody>
         </table>
       </Card>
+
+      {c.bySubcontractor.length > 0 && (
+        <Card title="Subcontractors (TMS orders)">
+          <div className="overflow-auto">
+            <table className="data">
+              <thead><tr><th>Subcontractor</th><th className="num">Fills</th><th className="num">Litres</th><th className="num">Matched</th><th className="num">Gaps</th><th className="num">Not filled</th><th className="num">Litres ordered, not filled</th></tr></thead>
+              <tbody>
+                {c.bySubcontractor.map((r) => {
+                  const cnt = (set: Set<LinkStatus>) => [...set].reduce((a, st) => a + (r.statuses[st]?.count ?? 0), 0);
+                  const open = r.statuses.ORDER_OPEN?.count ?? 0;
+                  const gaps = cnt(GAP_STATUSES);
+                  return (
+                    <tr key={r.name || "-"}>
+                      <td>{r.name || <span className="text-slate-500">Order not in the export</span>}</td>
+                      <td className="num">{n(r.records.count - open)}</td>
+                      <td className="num">{fmtL(r.records.litres)}</td>
+                      <td className="num">{n(cnt(MATCHED_STATUSES))}</td>
+                      <td className="num">{gaps ? <span className="font-semibold text-red-700">{n(gaps)}</span> : "0"}</td>
+                      <td className="num">{n(open)}</td>
+                      <td className="num">{fmtL(r.openOrderedLitres)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
 
       <Card title="Day by day">
         <div className="overflow-auto">
@@ -300,6 +328,7 @@ function filterLines(c: LoadedComparison["c"], sp: SP): CLink[] {
     if (status === "gaps" && !GAP_STATUSES.has(l.status)) return false;
     if (status === "matched" && !MATCHED_STATUSES.has(l.status)) return false;
     if (status === "station" && !l.flags.includes("STATION_DIFFERS")) return false;
+    if (status === "orders" && !l.tmsIds.some((id) => c.tmsById.get(id)?.kind === "SUBCONTRACTOR")) return false;
     if ((LINK_STATUSES as string[]).includes(status) && l.status !== status) return false;
     if (sp.day && l.date !== sp.day) return false;
     if (q && !l.regKey.includes(q)) return false;
@@ -326,6 +355,7 @@ function Lines({ data, sp, href }: { data: LoadedComparison; sp: SP; href: Href 
             <option value="all">All lines</option>
             <option value="matched">All matched</option>
             <option value="station">Matched, but the TMS station differs</option>
+            <option value="orders">Subcontractor orders</option>
             {LINK_STATUSES.map((st) => <option key={st} value={st}>{LINK_LABEL[st]}</option>)}
           </select>
         </div>
@@ -347,7 +377,7 @@ function Lines({ data, sp, href }: { data: LoadedComparison; sp: SP; href: Href 
             <thead>
               <tr>
                 <th>Result</th><th>Date</th><th>Vehicle</th>
-                <th className="border-l border-slate-300">TMS date</th><th>TMS station</th><th>Source</th><th className="num">TMS litres</th>
+                <th className="border-l border-slate-300">TMS date</th><th>TMS station / order</th><th>Source</th><th className="num">TMS litres</th>
                 <th className="border-l border-slate-300">Pump date</th><th>Depot</th><th>Transaction</th><th className="num">Pump litres</th>
                 <th className="num border-l border-slate-300">Difference</th>
                 <th>Invoice</th>
@@ -363,13 +393,13 @@ function Lines({ data, sp, href }: { data: LoadedComparison; sp: SP; href: Href 
                 const lines = (items: React.ReactNode[]) => items.map((v, i) => <div key={i}>{v}</div>);
                 return (
                   <tr key={l.key}>
-                    <td><LinkBadge status={l.status} />{l.flags.includes("STATION_DIFFERS") && <div className="mt-0.5 text-xs text-amber-700">station differs</div>}{l.dayGap > 0 && <div className="mt-0.5 text-xs text-slate-500">{l.dayGap} day(s) apart</div>}</td>
+                    <td><LinkBadge status={l.status} />{l.flags.includes("STATION_DIFFERS") && <div className="mt-0.5 text-xs text-amber-700">station differs</div>}{l.flags.includes("REG_DIFFERS") && <div className="mt-0.5 text-xs text-amber-700">registration differs</div>}{l.flags.includes("REF_CONFLICT") && <div className="mt-0.5 text-xs text-red-700">transaction ref ambiguous</div>}{l.dayGap > 0 && <div className="mt-0.5 text-xs text-slate-500">{l.dayGap} day(s) apart</div>}</td>
                     <td className="whitespace-nowrap">{l.date}</td>
                     <td><Link className="underline" href={href({ view: "lines", status: "all", q: l.regKey })}>{t[0]?.registration ?? x[0]?.registration}</Link>{t[0]?.fleetNumber && <div className="text-xs text-slate-500">{t[0].fleetNumber}</div>}{!t[0] && x[0]?.vehicle && <div className="text-xs text-slate-500">{x[0].vehicle}</div>}</td>
                     <td className="whitespace-nowrap border-l border-slate-200">{lines(t.map((r) => (r.hasTime ? r.dateTime.replace("T", " ").slice(0, 16) : r.date)))}</td>
-                    <td>{lines(t.map((r) => r.station))}</td>
+                    <td>{lines(t.map((r) => (r.order ? <>{r.order.subcontractor || "Order"} · {r.order.number}</> : r.station)))}</td>
                     <td className="text-xs">{lines(t.map((r) => r.source))}</td>
-                    <td className="num">{lines(t.map((r) => fmtL(r.litres)))}</td>
+                    <td className="num">{lines(t.map((r) => (r.order && !r.order.transactionRef ? <span className="text-slate-500">ordered {fmtL(r.order.orderedLitres ?? r.litres)}</span> : fmtL(r.litres))))}</td>
                     <td className="whitespace-nowrap border-l border-slate-200">{lines(x.map((r) => r.timestamp.replace("T", " ").slice(0, 16)))}</td>
                     <td>{lines(x.map((r) => `${r.profileCode} · ${r.depot}`))}</td>
                     <td className="text-xs">{lines(x.map((r) => r.externalId))}</td>

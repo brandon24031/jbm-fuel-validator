@@ -280,10 +280,24 @@ model TmsRecord {
   source           String
   capturedAt       String     @db.VarChar(19)
   updatedAt        String?    @db.VarChar(19)
+  /// FLEET = TMS diesel summary; SUBCONTRACTOR = TMS diesel order export (subcontractors on our FMS/RPS accounts)
+  kind             String     @default("FLEET")
+  /// Subcontractor orders: diesel order number, who it is for, its status in the TMS
+  orderNumber      String?
+  subcontractor    String?
+  client           String?
+  orderStatus      String?
+  orderedLitres    Decimal?   @db.Decimal(18, 4)
+  /// The FMS / RPS transaction the TMS linked the order to ("2323811" = FMS, "TXN-017165" = RPS 017165)
+  transactionRef   String?
+  /// Order number the fill was dispensed against in the TMS ("TMS Order #", without the "OAFB-" prefix)
+  fillOrderNumber  String?
   createdAt        DateTime   @default(now())
 
   @@index([date])
   @@index([regKey])
+  @@index([kind, transactionRef])
+  @@index([kind, orderNumber])
 }
 
 enum ExtractionMethod {

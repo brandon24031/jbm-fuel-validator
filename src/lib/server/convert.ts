@@ -1,6 +1,7 @@
 import "server-only";
 import { Decimal } from "@/lib/money";
 import type { FuelTransaction, Invoice } from "@/lib/domain/types";
+import type { TmsKind, TmsRecord } from "@/lib/ingest/tms";
 import type { Prisma } from "@/generated/prisma/client";
 
 type DbDecimal = { toString(): string };
@@ -30,6 +31,40 @@ export function txnToDomain(t: DbTxn): FuelTransaction {
     unitPrice: dec(t.unitPrice),
     amount: dec(t.amount),
     type: t.type,
+  };
+}
+
+type DbTms = Prisma.TmsRecordGetPayload<object>;
+
+export function tmsToDomain(t: DbTms, sourceFile: string): TmsRecord {
+  return {
+    id: t.id,
+    sourceFile,
+    sourceRow: t.sourceRow,
+    fleetNumber: t.fleetNumber,
+    registration: t.registration,
+    regKey: t.regKey,
+    controller: t.controller,
+    driver: t.driver,
+    employeeNumber: t.employeeNumber,
+    date: t.date,
+    dateTime: t.dateTime,
+    hasTime: t.hasTime,
+    station: t.station,
+    litres: dec(t.litres),
+    previousOdometer: decOrNull(t.previousOdometer),
+    currentOdometer: decOrNull(t.currentOdometer),
+    fuelPrice: decOrNull(t.fuelPrice),
+    fuelCost: decOrNull(t.fuelCost),
+    company: t.company,
+    source: t.source,
+    capturedAt: t.capturedAt,
+    updatedAt: t.updatedAt,
+    kind: t.kind as TmsKind,
+    order:
+      t.kind === "SUBCONTRACTOR"
+        ? { number: t.orderNumber ?? "", subcontractor: t.subcontractor ?? "", client: t.client ?? "", status: t.orderStatus ?? "", orderedLitres: decOrNull(t.orderedLitres), transactionRef: t.transactionRef, fillOrderNumber: t.fillOrderNumber }
+        : null,
   };
 }
 

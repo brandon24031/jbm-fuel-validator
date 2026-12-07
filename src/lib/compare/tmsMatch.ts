@@ -7,6 +7,8 @@
  *   2. one fill = 2..k transactions on the other side (split fills), totals within the tolerance
  *   3. same vehicle, same day, litres differ by more than the tolerance (shown side by side)
  *   4. what is left is a gap, classified by whether a record was expected at all
+ * Subcontractor orders (TMS diesel order export) come first and are linked only by the transaction the TMS
+ * recorded on the fill: never by vehicle, litres or date.
  * The TMS station is not used to match (drivers sometimes pick the wrong one); a station that does not
  * agree with the pump's site is flagged instead.
  */
@@ -30,9 +32,11 @@ export type LinkStatus =
   /** FMS/RPS record for a vehicle the TMS tracks, with no TMS fill */
   | "NOT_IN_TMS"
   /** FMS/RPS record for a vehicle that never appears in the TMS (equipment, bowsers, subcontractors) */
-  | "VEHICLE_NOT_IN_TMS";
+  | "VEHICLE_NOT_IN_TMS"
+  /** Subcontractor diesel order in the TMS with no fill recorded against it */
+  | "ORDER_OPEN";
 
-export const LINK_STATUSES: LinkStatus[] = ["MATCHED", "MATCHED_DATE", "MATCHED_SPLIT", "LITRES_DIFFER", "NOT_IN_EXPORTS", "OTHER_STATION", "NOT_IN_TMS", "VEHICLE_NOT_IN_TMS"];
+export const LINK_STATUSES: LinkStatus[] = ["MATCHED", "MATCHED_DATE", "MATCHED_SPLIT", "LITRES_DIFFER", "NOT_IN_EXPORTS", "OTHER_STATION", "NOT_IN_TMS", "VEHICLE_NOT_IN_TMS", "ORDER_OPEN"];
 export const MATCHED_STATUSES = new Set<LinkStatus>(["MATCHED", "MATCHED_DATE", "MATCHED_SPLIT"]);
 /** Gaps that need explaining (the two "expected" classes, OTHER_STATION and VEHICLE_NOT_IN_TMS, are not). */
 export const GAP_STATUSES = new Set<LinkStatus>(["LITRES_DIFFER", "NOT_IN_EXPORTS", "NOT_IN_TMS"]);
@@ -46,9 +50,15 @@ export const LINK_LABEL: Record<LinkStatus, string> = {
   OTHER_STATION: "In TMS, station without FMS/RPS",
   NOT_IN_TMS: "In FMS/RPS, not in TMS",
   VEHICLE_NOT_IN_TMS: "Vehicle not in TMS",
+  ORDER_OPEN: "Subcontractor order, not filled",
 };
 
-export type LinkFlag = "STATION_DIFFERS";
+/** STATION_DIFFERS: TMS station is not the pump's site. REG_DIFFERS: order linked to a transaction for another
+ * registration. REF_CONFLICT: the transaction on an order matches several pump records, or another order already has it. */
+export type LinkFlag = "STATION_DIFFERS" | "REG_DIFFERS" | "REF_CONFLICT";
+
+/** Pump transaction number in a TMS order's transaction ref: "TXN-017165" (RPS) -> "017165", "2323811" (FMS) as is. */
+export const refNumber = (ref: string): string => ref.trim().replace(/^TXN-/i, "");
 
 export interface CompareSettings {
   /** Max |TMS litres - FMS/RPS litres| still counted as the same fill (TMS often rounds: 400 vs 400.27). */
@@ -168,7 +178,7 @@ export function matchTms(input: TmsMatchInput): TmsMatchResult {
     .sort((a, b) => cmpStr(a.businessDate, b.businessDate) || cmpStr(a.timestamp, b.timestamp) || cmpStr(a.id, b.id));
 
   const tmsByVeh = new Map<string, TmsRecord[]>();
-  for (const t of tms) tmsByVeh.set(t.regKey, [...(tmsByVeh.get(t.regKey) ?? []), t]);
+  for (const t of tms) if (t.kind !== "SUBCONTRACTOR") tmsByVeh.set(t.regKey, [...(tmsByVeh.get(t.regKey) ?? []), t]);
   const sysByVeh = new Map<string, FuelTransaction[]>();
   for (const s of sys) {
     const k = regKey(s.registration);
@@ -180,7 +190,7 @@ export function matchTms(input: TmsMatchInput): TmsMatchResult {
   const links: Link[] = [];
 
   const sitesOfStation = (t: TmsRecord) => input.stationSites.get(stationKey(t.station));
-  const addLink = (status: LinkStatus, t: TmsRecord[], s: FuelTransaction[], veh: string) => {
+  const addLink = (status: LinkStatus, t: TmsRecord[], s: FuelTransaction[], veh: string, extra: LinkFlag[] = []) => {
     for (const x of t) usedT.add(x.id);
     for (const x of s) usedS.add(x.id);
     const dates = [...t.map((x) => x.date), ...s.map((x) => x.businessDate)].filter(inPeriod).sort();
@@ -188,9 +198,10 @@ export function matchTms(input: TmsMatchInput): TmsMatchResult {
     const tl = sum(t.map((x) => x.litres));
     const sl = sum(s.map((x) => x.litres));
     const both = t.length > 0 && s.length > 0;
-    const flags: LinkFlag[] = [];
+    const flags: LinkFlag[] = [...extra];
     if (both) {
       const differs = t.some((x) => {
+        if (!x.station.trim()) return false;
         const sites = sitesOfStation(x);
         return s.some((y) => {
           const site = input.siteOf.get(y.id) ?? null;
@@ -214,6 +225,33 @@ export function matchTms(input: TmsMatchInput): TmsMatchResult {
       flags,
     });
   };
+
+  // Subcontractor orders: linked only through the transaction the TMS recorded on the fill. The referenced pump
+  // record may sit outside the date window (the loader adds it), so look it up among all transactions given.
+  const byNumber = new Map<string, FuelTransaction[]>();
+  for (const s of input.transactions) byNumber.set(s.externalId, [...(byNumber.get(s.externalId) ?? []), s]);
+  for (const t of tms) {
+    if (t.kind !== "SUBCONTRACTOR") continue;
+    const ref = t.order?.transactionRef ?? null;
+    if (!ref) {
+      if (inPeriod(t.date)) addLink("ORDER_OPEN", [t], [], t.regKey);
+      else usedT.add(t.id);
+      continue;
+    }
+    let cands = byNumber.get(refNumber(ref)) ?? [];
+    // Same number in two exports: the ref's own format says which (TXN- = RPS).
+    if (cands.length > 1) cands = cands.filter((x) => (/^TXN-/i.test(ref.trim()) ? x.profileCode === "RPS" : x.profileCode !== "RPS"));
+    const s = cands.length === 1 && !usedS.has(cands[0]!.id) ? cands[0]! : null;
+    if (!s) {
+      const conflict = cands.length > 0;
+      if (inPeriod(t.date)) addLink("NOT_IN_EXPORTS", [t], [], t.regKey, conflict ? ["REF_CONFLICT"] : []);
+      else usedT.add(t.id);
+      continue;
+    }
+    const c = makeCand([t], [s]);
+    const status: LinkStatus = c.diff.gt(tol) ? "LITRES_DIFFER" : c.dd === 0 ? "MATCHED" : "MATCHED_DATE";
+    addLink(status, [t], [s], t.regKey, regKey(s.registration) === t.regKey ? [] : ["REG_DIFFERS"]);
+  }
 
   const vehicles = [...new Set([...tmsByVeh.keys(), ...sysByVeh.keys()])].sort();
   for (const veh of vehicles) {
@@ -318,7 +356,7 @@ export function matchTms(input: TmsMatchInput): TmsMatchResult {
   if (dupT) failures.push(`${dupT} TMS fill(s) are in more than one comparison line`);
   if (dupS) failures.push(`${dupS} FMS/RPS transaction(s) are in more than one comparison line`);
   const tById = new Map(tms.map((t) => [t.id, t]));
-  const sById = new Map(sys.map((s) => [s.id, s]));
+  const sById = new Map(input.transactions.map((s) => [s.id, s]));
   const linkT = sum(links.flatMap((l) => l.tmsIds).map((id) => tById.get(id)!).filter((t) => inPeriod(t.date)).map((t) => t.litres));
   const linkS = sum(links.flatMap((l) => l.systemIds).map((id) => sById.get(id)!).filter((s) => inPeriod(s.businessDate)).map((s) => s.litres));
   if (!linkT.eq(sum(tIn.map((t) => t.litres)))) failures.push("TMS litres in the comparison lines do not add up to the TMS litres in the period");

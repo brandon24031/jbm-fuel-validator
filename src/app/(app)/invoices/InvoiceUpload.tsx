@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 type Outcome = {
@@ -45,32 +46,36 @@ export function InvoiceUpload() {
         <button className="btn" disabled={busy || files.length === 0} onClick={upload}>{busy ? "Reading…" : `Upload ${files.length || ""} file${files.length === 1 ? "" : "s"}`}</button>
       </div>
       <p className="mt-2 text-xs text-slate-500">Invoices that pass every check are confirmed automatically (Settings); others wait for review.</p>
-      {results.map((r, i) => (
-        <div key={i} className={`mt-3 rounded-md border p-3 text-sm ${r.ok && !r.failedPages.length ? "border-green-300 bg-green-50" : r.ok ? "border-amber-300 bg-amber-50" : "border-red-300 bg-red-50"}`}>
-          <div className="font-semibold">{r.fileName}</div>
-          {(r.error || r.message) && <div>{r.error ?? r.message}</div>}
-          {r.ok && (
-            <div className="mt-1 text-slate-700">
-              {r.pages} page(s) · {r.created.length} invoice(s) added · {r.identicalAlreadyStored.length} identical to invoices already stored{r.identicalAlreadyStored.length ? ` (${r.identicalAlreadyStored.join(", ")})` : ""} · {r.failedPages.length} unreadable page(s)
-            </div>
-          )}
-          {r.created.length > 0 && (
-            <ul className="mt-2 list-disc pl-5 text-xs">
-              {r.created.map((c) => (
-                <li key={c.id}>
-                  <a className="underline" href={`/invoices/${c.id}`}>{c.number}</a>: {c.status}
-                  {c.issues.map((x, k) => <div key={k} className="text-red-800">[{x.code}] {x.message}</div>)}
-                </li>
+      {results.length > 0 && (
+        <div className="mt-3 rounded-md border border-slate-200">
+          <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+            <span>
+              <b>{results.reduce((a, r) => a + r.created.length, 0)} invoice(s) added</b> from {results.length} file(s)
+              {results.some((r) => r.created.some((c) => c.status === "PENDING")) && <> · <Link className="underline" href="/invoices?status=PENDING">review pending</Link></>}
+            </span>
+            {!busy && <button type="button" className="text-xs text-slate-500 hover:text-slate-900" onClick={() => setResults([])}>Clear</button>}
+          </div>
+          <table className="data">
+            <tbody>
+              {results.map((r, i) => (
+                <tr key={i}>
+                  <td className="w-6">{r.ok && !r.failedPages.length ? <span className="text-green-700">✓</span> : r.ok ? <span className="text-amber-700">!</span> : <span className="text-red-700">✕</span>}</td>
+                  <td>{r.fileName}</td>
+                  <td className="text-xs">
+                    {r.ok ? (
+                      <>
+                        {r.pages} page(s) · {r.created.length} added{r.identicalAlreadyStored.length ? ` · ${r.identicalAlreadyStored.length} already stored` : ""}
+                        {r.created.filter((c) => c.status === "PENDING").length > 0 && <span className="text-amber-800"> · {r.created.filter((c) => c.status === "PENDING").length} pending review</span>}
+                        {r.failedPages.length > 0 && <span className="text-red-800"> · unreadable page(s) {r.failedPages.map((p) => p.pageNumber).join(", ")}</span>}
+                      </>
+                    ) : <span className="text-red-800">{r.error ?? r.message}</span>}
+                  </td>
+                </tr>
               ))}
-            </ul>
-          )}
-          {r.failedPages.length > 0 && (
-            <ul className="mt-2 list-disc pl-5 text-xs text-red-800">
-              {r.failedPages.map((p) => <li key={p.pageNumber}>Page {p.pageNumber}: {p.status === "NO_TEXT" ? "no text layer (scan)" : (p.errors ?? []).join("; ")}</li>)}
-            </ul>
-          )}
+            </tbody>
+          </table>
         </div>
-      ))}
+      )}
     </div>
   );
 }

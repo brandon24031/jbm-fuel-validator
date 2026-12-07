@@ -3,6 +3,8 @@ import { join } from "node:path";
 import { importTransactionsCsv, type ExportProfile } from "@/lib/ingest/csv/profiles";
 import { parseInvoicePdf } from "@/lib/ingest/invoice";
 import type { FuelTransaction, Invoice } from "@/lib/domain/types";
+import type { TmsRecord } from "@/lib/ingest/tms";
+import { importSubcontractorOrdersCsv, mergeOrders } from "@/lib/ingest/subcontractorOrders";
 
 export const SAMPLE = join(__dirname, "..", "sample_data");
 export const CSV_DIR = join(SAMPLE, "application_export");
@@ -34,4 +36,18 @@ export async function loadSampleInvoices(): Promise<Invoice[]> {
     all.push(...r.invoices);
   }
   return all;
+}
+
+export const ORDERS_DIR = join(SAMPLE, "TMS_Subbies");
+
+/** The subcontractor order exports, merged the way the import does (each file against what is stored so far). */
+export function loadSampleOrders(): TmsRecord[] {
+  let stored: TmsRecord[] = [];
+  for (const f of readdirSync(ORDERS_DIR).filter((x) => x.endsWith(".csv")).sort()) {
+    const r = importSubcontractorOrdersCsv(readFileSync(join(ORDERS_DIR, f), "utf8"), f);
+    if (!r.ok) throw new Error(`${f}: ${JSON.stringify(r.issues.filter((i) => i.severity === "ERROR"))}`);
+    const m = mergeOrders(stored, r.records.map((x) => ({ ...x, id: `${f}:${x.sourceRow}` })));
+    stored = [...stored.filter((x) => !m.remove.includes(x.id)), ...m.keep];
+  }
+  return stored;
 }
