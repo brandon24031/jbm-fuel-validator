@@ -131,7 +131,11 @@ describe.skipIf(!HAS_SAMPLE)("golden: whole sample", () => {
     expect(r.matches.filter((m) => m.businessDate > "2026-11-26").every((m) => m.status === "UNINVOICED")).toBe(true);
     const total = txns.filter((t) => t.businessDate >= "2026-11-26" && t.businessDate <= "2026-12-01").length;
     expect(r.totals.transactionsInScope).toBe(total);
-    expect(r.totals.transactionsMatchedToGroups).toBe(total);
+    // The two Deal Party PE fills (a depot with no site set up) are held as unmapped, never grouped or guessed.
+    const unmapped = r.exceptions.filter((e) => e.code === "UNMAPPED_TRANSACTION");
+    expect(unmapped.map((e) => e.message.split(" ")[2]).sort()).toEqual(["019938", "021114"]);
+    expect(unmapped.every((e) => e.message.includes("Deal Party PE"))).toBe(true);
+    expect(r.totals.transactionsMatchedToGroups).toBe(total - 2);
   });
 
   it("18/11-25/11: identical duplicate PDFs are counted once; re-issued invoices with changed contents block, none counted", () => {
@@ -153,7 +157,19 @@ describe.skipIf(!HAS_SAMPLE)("golden: whole sample", () => {
     // every invoice number appears in at most one match
     const nums = r.matches.filter((m) => m.invoiceNumber).map((m) => m.invoiceNumber!);
     expect(new Set(nums).size).toBe(nums.length);
-    // no transactions exist for these days in the sample, so invoices stand alone
-    expect(r.matches.every((m) => m.status === "NO_TRANSACTIONS")).toBe(true);
+    // With the November exports every invoice line has its transactions (Middelburg up to 20/11 from FMS "Middelburg Truckstop").
+    expect(r.matches.some((m) => m.status === "NO_TRANSACTIONS")).toBe(false);
+    expect(r.totals.matched).toBe(24);
+    // Verified by hand: Markman Subcontractors is billed one 300 L fill short on four days (three 300 L fills qualify
+    // each day, so the system lists them and does not guess), and Kuruman Quads 24/11 bills a 250.30 L fill of 23/11 or 25/11.
+    const v = r.matches.filter((m) => m.status !== "MATCHED" && m.status !== "UNINVOICED").map((m) => [m.businessDate, m.siteId, m.accountId, m.status, m.invoiceNumber, m.litreVariance!.toFixed(2)]);
+    expect(v).toEqual([
+      ["2026-11-18", "MARKMAN", "SUBCONTRACTORS", "QTY_VARIANCE", "INV0036970", "-300.00"],
+      ["2026-11-19", "MARKMAN", "SUBCONTRACTORS", "QTY_VARIANCE", "INV0037001", "-300.00"],
+      ["2026-11-21", "MARKMAN", "SUBCONTRACTORS", "QTY_VARIANCE", "INV0037077", "-300.00"],
+      ["2026-11-22", "MARKMAN", "SUBCONTRACTORS", "QTY_VARIANCE", "INV0037076", "-300.00"],
+      ["2026-11-24", "KURUMAN", "QUADS", "QTY_VARIANCE", "INV0037134", "250.30"],
+    ]);
+    for (const m of r.matches.filter((x) => x.status === "QTY_VARIANCE")) expect(m.diagnostics.length).toBeGreaterThan(0);
   });
 });

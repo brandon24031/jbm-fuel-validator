@@ -16,11 +16,20 @@ function Field({ label, help, children }: { label: string; help?: string; childr
 
 export default async function SettingsPage() {
   await requirePagePermission("settings.manage");
-  const [v, sec, st, ocr] = await Promise.all([getSetting("validation"), getSetting("security"), getSetting("storage"), getSetting("ocr")]);
+  const [v, sec, st, ocr, cmp] = await Promise.all([getSetting("validation"), getSetting("security"), getSetting("storage"), getSetting("ocr"), getSetting("comparison")]);
   return (
     <>
       <PageHeader title="Settings" subtitle="Every change is recorded in the audit log. Batches keep a copy of the settings they ran with." />
-      <Card title="Validation" className="scroll-mt-4">
+      <Card title="Comparison: TMS against FMS / RPS" className="scroll-mt-4">
+        <form id="comparison" action={saveSettingsAction} className="grid max-w-4xl gap-4 md:grid-cols-3">
+          <input type="hidden" name="_key" value="comparison" />
+          <Field label="Litre tolerance (L)" help="Largest difference between TMS litres and pump litres still counted as the same fill. The TMS often rounds (400 against 400.27 pumped)."><input name="litreTolerance" className="input w-full" defaultValue={cmp.litreTolerance} /></Field>
+          <Field label="Days apart" help="How many days the TMS date may be from the pump date (office capture is often date-only or a day late). 0 to 3."><input name="dateWindowDays" type="number" min={0} max={3} className="input w-full" defaultValue={cmp.dateWindowDays} /></Field>
+          <Field label="Split fills: max records" help="One TMS fill pumped as several transactions (or the other way round) is matched on the total, up to this many records. 1 = off."><input name="maxSplitParts" type="number" min={1} max={4} className="input w-full" defaultValue={cmp.maxSplitParts} /></Field>
+          <div className="md:col-span-3"><button className="btn">Save comparison settings</button></div>
+        </form>
+      </Card>
+      <Card title="Validation (FMS / RPS against invoices)" className="scroll-mt-4">
         <form id="validation" action={saveSettingsAction} className="grid max-w-4xl gap-4 md:grid-cols-3">
           <input type="hidden" name="_key" value="validation" />
           <Field label="Litre tolerance (L)" help="Largest litre difference still treated as a match. 0 = exact."><input name="litreTolerance" className="input w-full" defaultValue={v.litreTolerance} /></Field>

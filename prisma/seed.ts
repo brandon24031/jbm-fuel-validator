@@ -12,7 +12,7 @@ import { hash } from "@node-rs/argon2";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { SEED_ROLES } from "../src/lib/permissions";
-import { SEED_REFERENCE } from "../src/lib/reference/seed";
+import { SEED_REFERENCE, SEED_TMS_STATIONS } from "../src/lib/reference/seed";
 import { DEFAULT_PROFILES } from "../src/lib/ingest/csv/profiles";
 import { STANDARD_TAX_INVOICE } from "../src/lib/ingest/invoice/template";
 
@@ -59,7 +59,7 @@ async function main() {
   for (const s of ref.sites) {
     await prisma.site.upsert({
       where: { id: s.id },
-      create: { id: s.id, supplierId: s.supplierId, name: s.name, invoiceReferenceTokens: s.invoiceReferenceTokens, invoiceDescriptionTokens: s.invoiceDescriptionTokens },
+      create: { id: s.id, supplierId: s.supplierId, name: s.name, invoiceReferenceTokens: s.invoiceReferenceTokens, invoiceDescriptionTokens: s.invoiceDescriptionTokens, tmsStationNames: SEED_TMS_STATIONS[s.id] ?? [] },
       update: {},
     });
   }

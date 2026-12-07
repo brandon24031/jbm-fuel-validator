@@ -61,22 +61,42 @@ async function Suppliers() {
 }
 
 async function Sites() {
-  const [rows, suppliers] = await Promise.all([prisma.site.findMany({ orderBy: { name: "asc" } }), prisma.supplier.findMany({ orderBy: { name: "asc" } })]);
+  const [rows, suppliers] = await Promise.all([prisma.site.findMany({ orderBy: [{ needsSetup: "desc" }, { name: "asc" }], include: { mappingRules: { select: { profileCode: true, depotValue: true } } } }), prisma.supplier.findMany({ orderBy: { name: "asc" } })]);
   const form = (s?: (typeof rows)[number]) => (
-    <form action={A.saveSiteAction} className="grid items-end gap-2 border-b border-slate-100 py-2 md:grid-cols-[1fr_1fr_1.6fr_1.2fr_5rem_auto]">
+    <form action={A.saveSiteAction} className="grid items-end gap-2 border-b border-slate-100 py-2 md:grid-cols-[1fr_1fr_1.4fr_1.1fr_1.4fr_5rem_auto]">
       <input type="hidden" name="id" value={s?.id ?? ""} />
       <div><label className="label">Name</label><input name="name" className="input w-full" defaultValue={s?.name} required /></div>
       <div><label className="label">Supplier</label><select name="supplierId" className="input w-full" defaultValue={s?.supplierId} required>{suppliers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></div>
       <div><label className="label">Invoice reference labels (before the date)</label><input name="invoiceReferenceTokens" className="input w-full" defaultValue={j(s?.invoiceReferenceTokens ?? [])} /></div>
       <div><label className="label">Line description tokens</label><input name="invoiceDescriptionTokens" className="input w-full" defaultValue={j(s?.invoiceDescriptionTokens ?? [])} /></div>
+      <div><label className="label">TMS station names</label><input name="tmsStationNames" className="input w-full" defaultValue={j(s?.tmsStationNames ?? [])} placeholder="e.g. JBM Kuruman [JBMK]" /></div>
       <label className="flex items-center gap-1 pb-1.5 text-sm"><input type="checkbox" name="active" defaultChecked={s?.active ?? true} /> Active</label>
       <button className="btn btn-sm mb-1">{s ? "Save" : "Add"}</button>
     </form>
   );
   return (
     <Card title="Sites">
-      <p className="mb-2 text-xs text-slate-500">An invoice reference such as &quot;MARKMAN RR - 23/11/2026&quot; is split at the date; the label before it identifies the site. If no label matches, the line description is used.</p>
-      {rows.map((s) => <div key={s.id}>{form(s)}</div>)}
+      <p className="mb-2 text-xs text-slate-500">A depot or TMS station seen in an import that no site covers gets a new site automatically (marked New), so its fills are never left out. An invoice reference such as &quot;MARKMAN RR - 23/11/2026&quot; is split at the date; the label before it identifies the site. If no label matches, the line description is used. TMS station names (as the TMS export prints them, comma-separated) tell the comparison which TMS station is this site; one TMS station can be several sites (JBM PE is Markman Ranger Road and PE Katanga).</p>
+      {rows.map((s) => (
+        <div key={s.id} className={s.needsSetup ? "my-2 rounded border border-amber-300 bg-amber-50 px-2" : ""}>
+          {s.needsSetup && (
+            <div className="flex flex-wrap items-center gap-2 pt-2 text-xs">
+              <Badge tone="amber">New</Badge>
+              <span>Created automatically for {s.discoveredFrom ?? "imported data"}. Fill in the supplier and invoice labels (and contract prices) and Save, or if it is an existing site, merge it:</span>
+              <form action={A.mergeSiteAction} className="flex items-center gap-1">
+                <input type="hidden" name="id" value={s.id} />
+                <select name="intoId" className="input py-0.5 text-xs" defaultValue="" required>
+                  <option value="" disabled>Same place as…</option>
+                  {rows.filter((x) => x.id !== s.id).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                </select>
+                <button className="btn btn-secondary btn-sm">Merge</button>
+              </form>
+            </div>
+          )}
+          {form(s)}
+          {s.mappingRules.length > 0 && <div className="-mt-1 pb-1 text-xs text-slate-500">Depots: {s.mappingRules.map((r) => `${r.profileCode} "${r.depotValue}"`).join(", ")}</div>}
+        </div>
+      ))}
       <div className="mt-3 rounded bg-slate-50 px-2"><div className="pt-2 text-xs font-semibold">New site</div>{form()}</div>
     </Card>
   );

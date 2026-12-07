@@ -7,6 +7,7 @@ type Issue = { row: number; severity: string; code: string; message: string };
 type Outcome = {
   ok: boolean; fileName: string; profileCode: string | null; fleetGroup: string | null; rows: number; inserted: number;
   alreadyImported: number; skipped: number; issues: Issue[]; importFileId?: string; error?: string;
+  replaced?: number; from?: string | null; to?: string | null;
 };
 
 export function TransactionUpload({ fleetGroups, canSuggest }: { fleetGroups: string[]; canSuggest: boolean }) {
@@ -53,7 +54,7 @@ export function TransactionUpload({ fleetGroups, canSuggest }: { fleetGroups: st
     <div>
       <div className="flex flex-wrap items-end gap-3">
         <div>
-          <label className="label">Export files (.csv, FMS or RPS)</label>
+          <label className="label">Export files (.csv: TMS, FMS or RPS)</label>
           <input type="file" accept=".csv" multiple onChange={(e) => setFiles(Array.from(e.target.files ?? []))} className="text-sm" />
         </div>
         <div>
@@ -66,13 +67,18 @@ export function TransactionUpload({ fleetGroups, canSuggest }: { fleetGroups: st
         <button className="btn" disabled={busy || files.length === 0} onClick={upload}>{busy ? "Importing…" : `Import ${files.length || ""} file${files.length === 1 ? "" : "s"}`}</button>
       </div>
       <p className="mt-2 text-xs text-slate-500">
-        Each file is checked completely before anything is saved. A file with any error is rejected as a whole. Transactions already imported (same export and transaction number) are skipped.
+        The type of export is recognised from its columns. Each file is checked completely before anything is saved; a file with any error is rejected as a whole. FMS/RPS transactions already imported (same export and transaction number) are skipped. A TMS export replaces the TMS fills already stored for the dates it covers, so a corrected TMS export can simply be imported again. The fleet group choice applies to FMS/RPS only.
       </p>
       {results.map((r, i) => (
         <div key={i} className={`mt-3 rounded-md border p-3 text-sm ${r.ok ? "border-green-300 bg-green-50" : "border-red-300 bg-red-50"}`}>
           <div className="font-semibold">{r.fileName}: {r.ok ? "imported" : "rejected, nothing saved"}</div>
           {r.error && <div>{r.error}</div>}
-          {!r.error && (
+          {!r.error && r.profileCode === "TMS" && (
+            <div className="mt-1 text-slate-700">
+              TMS export · {r.from ?? "?"} → {r.to ?? "?"} · {r.rows} fills{r.ok ? ` · ${r.inserted} saved · ${r.replaced ?? 0} earlier fills replaced` : ""}
+            </div>
+          )}
+          {!r.error && r.profileCode !== "TMS" && (
             <div className="mt-1 text-slate-700">
               Export {r.profileCode ?? "unknown"} · fleet group {r.fleetGroup ?? "per row"} · {r.rows} rows · {r.inserted} new · {r.alreadyImported} already imported · {r.skipped} skipped
             </div>

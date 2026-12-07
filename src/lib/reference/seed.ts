@@ -55,6 +55,8 @@ export const SEED_REFERENCE: ReferenceData = {
   ],
   mappingRules: [
     { id: "FMS_KURUMAN", profileCode: "FMS", depotValue: "JBM Kuruman", fleetGroup: null, siteId: "KURUMAN", accountId: null, exclude: false },
+    // Middelburg was on FMS ("Middelburg Truckstop") until 20/11/2026, then moved to RPS ("Middelburg"): same site.
+    { id: "FMS_MIDDELBURG_TRUCKSTOP", profileCode: "FMS", depotValue: "Middelburg Truckstop", fleetGroup: null, siteId: "MIDDELBURG", accountId: null, exclude: false },
     { id: "FMS_PE_KATANGA", profileCode: "FMS", depotValue: "JBM PE Katanga", fleetGroup: null, siteId: "PE_KATANGA", accountId: null, exclude: false },
     { id: "RPS_MARKMAN", profileCode: "RPS", depotValue: "Markman Ranger Road", fleetGroup: null, siteId: "MARKMAN", accountId: null, exclude: false },
     { id: "RPS_MIDDELBURG", profileCode: "RPS", depotValue: "Middelburg", fleetGroup: null, siteId: "MIDDELBURG", accountId: null, exclude: false },
@@ -88,4 +90,12 @@ export const SEED_REFERENCE: ReferenceData = {
     // Whatever is left in the Combined fleet group. A transaction no rule matches is UNCATEGORISED and blocks approval.
     { id: "CAT_COMBINED", field: "fleetGroup", operator: "equals", value: "COMBINED", categoryId: "COMBINED" },
   ],
+};
+
+/** Which TMS station names are which seeded site (editable under Reference data -> Sites). */
+export const SEED_TMS_STATIONS: Record<string, string[]> = {
+  KURUMAN: ["JBM Kuruman [JBMK]"],
+  MARKMAN: ["JBM PE [JBMP]"],
+  PE_KATANGA: ["JBM PE [JBMP]"],
+  MIDDELBURG: ["JBM Middelburg [JBMM]"],
 };

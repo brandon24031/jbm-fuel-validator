@@ -41,6 +41,11 @@ export interface ExportProfile {
   businessDayCutoffHour: number;
   /** If the export has a type column, only these types are fuel sales. */
   includeTypes?: string[];
+  /**
+   * Rows that are not fuel sales at all (e.g. account payments in the FMS export, which also have fewer
+   * columns). Recognised by an exact value (trimmed, case-insensitive) in a column; listed as skipped.
+   */
+  skipRows?: { column: string; equals: string[]; reason: string }[];
   fleetGroup: {
     column?: string;
     /** Upper-cased source value -> fleet group code */
@@ -68,6 +73,8 @@ export const FMS_PROFILE: ExportProfile = {
   timestamp: { kind: "dateAndTime", dateColumn: "Date", timeColumn: "Time" },
   timestampOffsetHours: 0,
   businessDayCutoffHour: 0,
+  // The FMS export lists top-ups of the fuel account between the fills: "Payment" in the Depot column, no vehicle or litres.
+  skipRows: [{ column: "Depot", equals: ["Payment"], reason: "Account payment (funds top-up), not a fuel sale" }],
   fleetGroup: { valueMap: {}, filenameTokens: FILENAME_FLEET_TOKENS },
 };
 
@@ -247,6 +254,15 @@ export function importTransactionsCsv(text: string, opts: NormalizeOptions): Imp
     const line = r + 1;
     const cells = rows[r]!;
     if (cells.every((c) => c.trim() === "")) continue;
+    const notFuel = profile.skipRows?.find((rule) => {
+      const v = (cells[index.get(rule.column) ?? -1] ?? "").trim().toUpperCase();
+      return rule.equals.some((e) => e.trim().toUpperCase() === v);
+    });
+    if (notFuel) {
+      skipped.push({ row: line, reason: notFuel.reason });
+      issues.push({ row: line, severity: "INFO", code: "ROW_NOT_FUEL", message: `${notFuel.reason}: ${cells.filter((c) => c.trim()).join(", ")}` });
+      continue;
+    }
     if (cells.length !== headers.length) {
       issues.push({
         row: line,

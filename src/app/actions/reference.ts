@@ -48,11 +48,36 @@ export async function saveSiteAction(fd: FormData) {
       supplierId: z.string().min(1, "supplier is required").parse(str(fd, "supplierId")),
       invoiceReferenceTokens: list(fd, "invoiceReferenceTokens"),
       invoiceDescriptionTokens: list(fd, "invoiceDescriptionTokens"),
+      tmsStationNames: list(fd, "tmsStationNames"),
       active: fd.get("active") === "on",
+      // Saving a site created from imported data is the administrator completing it.
+      needsSetup: false,
     };
     const row = id ? await prisma.site.update({ where: { id }, data }) : await prisma.site.create({ data: { ...data, id: str(fd, "newId") || undefined } });
     await audit(user, id ? "SITE_UPDATED" : "SITE_CREATED", "Site", row.id, data);
   }, { ok: "Site saved", to: to("sites") });
+}
+
+/** A site created from imported data that is really an existing site (e.g. a TMS station name): move its depot
+ *  mappings and TMS station names to that site and remove it. */
+export async function mergeSiteAction(fd: FormData) {
+  await act(async () => {
+    const user = await guard();
+    const id = z.string().min(1).parse(str(fd, "id"));
+    const intoId = z.string().min(1, "choose the site it is the same as").parse(str(fd, "intoId"));
+    if (id === intoId) throw new Error("A site cannot be merged into itself");
+    const result = await prisma.$transaction(async (tx) => {
+      const [from, into] = await Promise.all([tx.site.findUniqueOrThrow({ where: { id } }), tx.site.findUniqueOrThrow({ where: { id: intoId } })]);
+      if (await tx.contractPrice.count({ where: { siteId: id } })) throw new Error(`${from.name} has contract prices: move or delete them first`);
+      const rules = await tx.mappingRule.updateMany({ where: { siteId: id }, data: { siteId: intoId } });
+      const names = [...into.tmsStationNames];
+      for (const n of from.tmsStationNames) if (!names.some((x) => x.trim().toUpperCase() === n.trim().toUpperCase())) names.push(n);
+      await tx.site.update({ where: { id: intoId }, data: { tmsStationNames: names } });
+      await tx.site.delete({ where: { id } });
+      return { from: from.name, into: into.name, rules: rules.count, tmsStationNames: from.tmsStationNames };
+    });
+    await audit(user, "SITE_MERGED", "Site", intoId, { mergedSiteId: id, ...result });
+  }, { ok: "Site merged", to: to("sites") });
 }
 
 /* ---------- fleet accounts ---------- */

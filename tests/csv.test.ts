@@ -22,12 +22,32 @@ describe("CSV parser", () => {
 });
 
 describe("export profiles", () => {
+  it("skips FMS account payments (one column short) as not fuel, and still rejects any other short row", () => {
+    const head = "Date,Time,Depot,Trans Id,P/Orderno,DelNoteNo,Reg No,Vehicle,Litres Dispensed,Product,Price,Total,Mileage/Hrs Before,Mileage/Hrs After,Consumption,Funds Before,Trans Amount,Funds After,Pump";
+    const fill = "2026-11-26,00-41 am,JBM PE Katanga,2339857,78233,567564,gen03,AUTOFORCE,300.23,50ppm,30.7200,9223.07,56654.00,90989.00,0.01,-1103120.77,9223.07,-1112343.84,Pump 1";
+    const payment = "2026-11-03,09-07 am,Payment,507802,,,,,,,,,,,,-811831.62,500000.00,-311831.62";
+    const ok = importTransactionsCsv([head, fill, payment].join("\n"), { fileName: "FMS - COMB - x.csv" });
+    expect(ok.ok).toBe(true);
+    expect(ok.transactions).toHaveLength(1);
+    expect(ok.skipped).toEqual([{ row: 3, reason: "Account payment (funds top-up), not a fuel sale" }]);
+    expect(ok.issues.map((i) => [i.severity, i.code])).toEqual([["INFO", "ROW_NOT_FUEL"]]);
+    const bad = importTransactionsCsv([head, fill, payment.replace("Payment", "JBM Kuruman")].join("\n"), { fileName: "FMS - COMB - x.csv" });
+    expect(bad.ok).toBe(false);
+    expect(bad.issues[0]!.code).toBe("COLUMN_COUNT");
+  });
+
   it.skipIf(!HAS_SAMPLE).each([
     ["FMS - COMB - 26-1 DEC.csv", "FMS", "COMBINED", 159],
     ["FMS - QUADS - 26-1 DEC.csv", "FMS", "QUADS", 163],
     ["RPS - COMB - 26-1 DEC.csv", "RPS", "COMBINED", 108],
     ["RPS - QUADS - 26-1 DEC.csv", "RPS", "QUADS", 372],
     ["RPS - SUBS - 26-1 DEC.csv", "RPS", "SUBCONTRACTORS", 8],
+    // November exports (account payments in the FMS files are skipped, see below)
+    ["FMS - COMB - NOV-DEC 2026.csv", "FMS", "COMBINED", 634],
+    ["FMS - QUADS - NOV-DEC 2026.csv", "FMS", "QUADS", 1667],
+    ["RPS - COMB - NOV-DEC 2026.csv", "RPS", "COMBINED", 312],
+    ["RPS - QUADS - NOV-DEC 2026.csv", "RPS", "QUADS", 1227],
+    ["RPS - SUBS - NOV-DEC 2026.csv", "RPS", "SUBCONTRACTORS", 124],
   ])("%s -> profile %s, fleet %s, %i rows, no errors", (file, profile, fleet, rows) => {
     const r = importTransactionsCsv(read(file), { fileName: file });
     expect(r.issues.filter((i) => i.severity === "ERROR")).toEqual([]);

@@ -1,0 +1,109 @@
+import "server-only";
+import { cache } from "react";
+import { compare, type Comparison } from "@/lib/compare/pipeline";
+import type { TmsRecord } from "@/lib/ingest/tms";
+import { prisma } from "./db";
+import { loadReferenceData } from "./reference";
+import { getSetting, toCompareSettings, toValidationSettings } from "./settings";
+import { dec, decOrNull, invoiceToDomain, txnToDomain } from "./convert";
+
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+
+function shiftDate(d: string, days: number): string {
+  const t = new Date(`${d}T00:00:00Z`);
+  t.setUTCDate(t.getUTCDate() + days);
+  return t.toISOString().slice(0, 10);
+}
+
+export interface ComparePeriod {
+  from: string;
+  to: string;
+}
+
+/** Period from the query string; default = the latest 7 days that have TMS or FMS/RPS data. */
+export async function comparePeriod(q: { from?: string; to?: string }): Promise<ComparePeriod> {
+  if (q.from && q.to && ISO.test(q.from) && ISO.test(q.to)) return q.from <= q.to ? { from: q.from, to: q.to } : { from: q.to, to: q.from };
+  const [t, s] = await Promise.all([prisma.tmsRecord.aggregate({ _max: { date: true } }), prisma.fuelTransaction.aggregate({ _max: { businessDate: true } })]);
+  const latest = [t._max.date, s._max.businessDate].filter((x): x is string => !!x).sort().at(-1) ?? new Date().toISOString().slice(0, 10);
+  const to = q.to && ISO.test(q.to) ? q.to : latest;
+  const from = q.from && ISO.test(q.from) && q.from <= to ? q.from : shiftDate(to, -6);
+  return { from, to };
+}
+
+export interface LoadedComparison {
+  c: Comparison;
+  pendingInvoices: number;
+  coverage: { source: string; from: string | null; to: string | null }[];
+  siteName: Map<string, string>;
+  /** Sites created automatically from imported data that an administrator has not completed yet. */
+  newSites: { id: string; name: string; discoveredFrom: string | null }[];
+  accountName: Map<string, string>;
+}
+
+/** Load everything for the period and compare. Cached per request (page + export share one run). */
+export const loadComparison = cache(async (from: string, to: string): Promise<LoadedComparison> => {
+  const [validation, comparison, reference] = await Promise.all([getSetting("validation"), getSetting("comparison"), loadReferenceData()]);
+  const cs = toCompareSettings(comparison);
+  const vs = toValidationSettings(validation);
+  // Records just outside the period can be the partner of a record inside it (date window, diagnostics).
+  const margin = Math.max(cs.dateWindowDays, vs.diagnosticDays) + 1;
+  const lo = shiftDate(from, -margin);
+  const hi = shiftDate(to, margin);
+  const [tmsRows, txRows, altRows, invRows, pendingInvoices, sites, vehicles, tmsCov, txCov, invCov] = await Promise.all([
+    prisma.tmsRecord.findMany({ where: { date: { gte: lo, lte: hi } }, include: { importFile: { select: { originalName: true } } } }),
+    prisma.fuelTransaction.findMany({ where: { businessDate: { gte: lo, lte: hi } }, include: { importFile: { select: { originalName: true } } } }),
+    prisma.fuelTransaction.findMany({ where: { altBusinessDate: { gte: from, lte: to }, OR: [{ businessDate: { lt: lo } }, { businessDate: { gt: hi } }] }, include: { importFile: { select: { originalName: true } } } }),
+    prisma.invoice.findMany({ where: { reviewStatus: "CONFIRMED", date: { gte: from, lte: to } }, include: { lines: true, importFile: { select: { originalName: true } } } }),
+    prisma.invoice.count({ where: { reviewStatus: "PENDING", date: { gte: from, lte: to } } }),
+    prisma.site.findMany({ select: { id: true, name: true, tmsStationNames: true, needsSetup: true, discoveredFrom: true, _count: { select: { mappingRules: { where: { exclude: false } } } } }, orderBy: { name: "asc" } }),
+    prisma.tmsRecord.findMany({ distinct: ["regKey"], select: { regKey: true } }),
+    prisma.tmsRecord.aggregate({ _min: { date: true }, _max: { date: true } }),
+    prisma.fuelTransaction.groupBy({ by: ["profileCode"], _min: { businessDate: true }, _max: { businessDate: true } }),
+    prisma.invoice.aggregate({ where: { reviewStatus: "CONFIRMED" }, _min: { date: true }, _max: { date: true } }),
+  ]);
+  const tms: TmsRecord[] = tmsRows.map((t) => ({
+    id: t.id,
+    sourceFile: t.importFile.originalName,
+    sourceRow: t.sourceRow,
+    fleetNumber: t.fleetNumber,
+    registration: t.registration,
+    regKey: t.regKey,
+    controller: t.controller,
+    driver: t.driver,
+    employeeNumber: t.employeeNumber,
+    date: t.date,
+    dateTime: t.dateTime,
+    hasTime: t.hasTime,
+    station: t.station,
+    litres: dec(t.litres),
+    previousOdometer: decOrNull(t.previousOdometer),
+    currentOdometer: decOrNull(t.currentOdometer),
+    fuelPrice: decOrNull(t.fuelPrice),
+    fuelCost: decOrNull(t.fuelCost),
+    company: t.company,
+    source: t.source,
+    capturedAt: t.capturedAt,
+    updatedAt: t.updatedAt,
+  }));
+  const c = compare({
+    period: { from, to },
+    tms,
+    transactions: [...txRows, ...altRows].map(txnToDomain),
+    invoices: invRows.map(invoiceToDomain),
+    reference,
+    validation: vs,
+    compare: cs,
+    // A TMS station is compared only once its site has an FMS/RPS export (a depot mapped to it); until then its
+    // fills are "station has no FMS/RPS export", never gaps.
+    tmsStations: sites.filter((s) => s._count.mappingRules > 0).map((s) => ({ siteId: s.id, names: s.tmsStationNames })),
+    tmsVehicles: new Set(vehicles.map((v) => v.regKey)),
+  });
+  return {
+    c,
+    pendingInvoices,
+    coverage: [{ source: "TMS", from: tmsCov._min.date, to: tmsCov._max.date }, ...txCov.map((x) => ({ source: x.profileCode, from: x._min.businessDate, to: x._max.businessDate })), { source: "Invoices", from: invCov._min.date, to: invCov._max.date }],
+    siteName: new Map(sites.map((s) => [s.id, s.name])),
+    newSites: sites.filter((s) => s.needsSetup).map((s) => ({ id: s.id, name: s.name, discoveredFrom: s.discoveredFrom })),
+    accountName: new Map(reference.accounts.map((a) => [a.id, a.name])),
+  };
+});

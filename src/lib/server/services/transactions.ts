@@ -6,6 +6,7 @@ import { sha256Hex, storeFile } from "../storage";
 import { audit, type Actor } from "../audit";
 import { toDb } from "../convert";
 import type { FuelTransaction } from "@/lib/domain/types";
+import { discoverSites, discoveredMessage } from "./discover";
 
 export interface TransactionImportOutcome {
   ok: boolean;
@@ -154,5 +155,6 @@ export async function importTransactionFile(
   outcome.importFileId = file.id;
   outcome.inserted = fresh.length;
   await audit(actor, "IMPORT_TRANSACTIONS", "ImportFile", file.id, { fileName, sha, profile: outcome.profileCode, fleetGroup: outcome.fleetGroup, inserted: fresh.length, alreadyImported });
+  for (const s of await discoverSites(actor)) outcome.issues.push({ row: 0, severity: "WARNING", code: "SITE_DISCOVERED", message: discoveredMessage(s) });
   return outcome;
 }

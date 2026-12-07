@@ -11,13 +11,20 @@ export const PDF_DIR = join(SAMPLE, "invoices");
 export const HAS_SAMPLE = existsSync(CSV_DIR) && existsSync(PDF_DIR);
 
 export function loadSampleTransactions(profiles?: ExportProfile[]): FuelTransaction[] {
-  const all: FuelTransaction[] = [];
+  // Exports overlap (a month export repeats the days of a weekly one). Like the database import, a transaction
+  // already loaded with the same values is skipped; the same transaction number with different values is an error.
+  const byId = new Map<string, FuelTransaction>();
   for (const f of readdirSync(CSV_DIR).filter((x) => x.endsWith(".csv")).sort()) {
     const r = importTransactionsCsv(readFileSync(join(CSV_DIR, f), "utf8"), { fileName: f, profiles });
     if (!r.ok) throw new Error(`${f}: ${JSON.stringify(r.issues.filter((i) => i.severity === "ERROR"))}`);
-    all.push(...r.transactions);
+    for (const t of r.transactions) {
+      const prev = byId.get(t.id);
+      if (!prev) byId.set(t.id, t);
+      else if (prev.businessDate !== t.businessDate || prev.depot !== t.depot || prev.fleetGroup !== t.fleetGroup || !prev.litres.eq(t.litres) || !prev.amount.eq(t.amount))
+        throw new Error(`${f}: transaction ${t.id} differs from ${prev.sourceFile}`);
+    }
   }
-  return all;
+  return [...byId.values()];
 }
 
 export async function loadSampleInvoices(): Promise<Invoice[]> {

@@ -106,6 +106,12 @@ model Site {
   name                     String
   invoiceReferenceTokens   String[]
   invoiceDescriptionTokens String[]
+  /// TMS station names that are this site (compared trimmed, case-insensitive), e.g. "JBM Kuruman [JBMK]"
+  tmsStationNames          String[]        @default([])
+  /// Created automatically for a depot or TMS station seen in imported data; an administrator completes it.
+  needsSetup               Boolean         @default(false)
+  /// What it was created for, e.g. RPS depot "Deal Party PE"
+  discoveredFrom           String?
   active                   Boolean         @default(true)
   mappingRules             MappingRule[]
   contractPrices           ContractPrice[]
@@ -192,6 +198,7 @@ model CategoryRule {
 enum ImportKind {
   TRANSACTIONS
   INVOICES
+  TMS
 }
 
 model ImportFile {
@@ -214,6 +221,7 @@ model ImportFile {
   transactions   FuelTransaction[]
   invoices       Invoice[]
   pageFailures   InvoicePageFailure[]
+  tmsRecords     TmsRecord[]
 
   @@unique([kind, sha256])
 }
@@ -241,6 +249,41 @@ model FuelTransaction {
 
   @@unique([profileCode, externalId])
   @@index([businessDate])
+}
+
+/// One fill as captured in the TMS (the fleet's own record of fuel taken).
+/// A TMS import replaces every TMS record dated inside the file's date range: the TMS is the master
+/// and rows are edited there, so a corrected export can simply be imported again.
+model TmsRecord {
+  id               String     @id @default(cuid())
+  importFileId     String
+  importFile       ImportFile @relation(fields: [importFileId], references: [id])
+  sourceRow        Int
+  fleetNumber      String
+  registration     String
+  /// Registration upper-cased with everything but letters and digits removed (the matching key)
+  regKey           String
+  controller       String
+  driver           String
+  employeeNumber   String
+  date             String     @db.VarChar(10)
+  /// Local wall-clock "YYYY-MM-DDTHH:mm:ss" as exported (00:00:00 when the TMS has no time)
+  dateTime         String     @db.VarChar(19)
+  hasTime          Boolean
+  station          String
+  litres           Decimal    @db.Decimal(18, 4)
+  previousOdometer Decimal?   @db.Decimal(18, 2)
+  currentOdometer  Decimal?   @db.Decimal(18, 2)
+  fuelPrice        Decimal?   @db.Decimal(18, 4)
+  fuelCost         Decimal?   @db.Decimal(18, 4)
+  company          String
+  source           String
+  capturedAt       String     @db.VarChar(19)
+  updatedAt        String?    @db.VarChar(19)
+  createdAt        DateTime   @default(now())
+
+  @@index([date])
+  @@index([regKey])
 }
 
 enum ExtractionMethod {

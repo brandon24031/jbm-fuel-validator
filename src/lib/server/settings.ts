@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { Decimal } from "@/lib/money";
 import type { ValidationSettings } from "@/lib/domain/types";
+import type { CompareSettings } from "@/lib/compare/tmsMatch";
 import { prisma } from "./db";
 
 const decimalString = z.string().regex(/^\d+(\.\d+)?$/, "Must be a non-negative number");
@@ -17,6 +18,15 @@ export const SETTING_SCHEMAS = {
     diagnosticMaxCombination: z.coerce.number().int().min(1).max(3).default(3),
     allowSelfApproval: z.boolean().default(false),
     autoConfirmTextInvoices: z.boolean().default(true),
+  }),
+  /** TMS <-> FMS/RPS comparison */
+  comparison: z.object({
+    /** Max |TMS litres - pump litres| still counted as the same fill (the TMS often rounds: 400 vs 400.27). */
+    litreTolerance: decimalString.default("1"),
+    /** Max days between the TMS date and the pump date (TMS office capture is often date-only or a day late). */
+    dateWindowDays: z.coerce.number().int().min(0).max(3).default(1),
+    /** Max pump transactions (or TMS fills) making up one split fill; 1 = no split matching. */
+    maxSplitParts: z.coerce.number().int().min(1).max(4).default(3),
   }),
   security: z.object({
     sessionHours: z.coerce.number().int().min(1).max(168).default(12),
@@ -74,4 +84,8 @@ export function toValidationSettings(v: SettingValue<"validation">): ValidationS
     diagnosticDays: v.diagnosticDays,
     diagnosticMaxCombination: v.diagnosticMaxCombination,
   };
+}
+
+export function toCompareSettings(v: SettingValue<"comparison">): CompareSettings {
+  return { litreTolerance: new Decimal(v.litreTolerance), dateWindowDays: v.dateWindowDays, maxSplitParts: v.maxSplitParts };
 }

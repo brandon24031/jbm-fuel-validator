@@ -1,8 +1,9 @@
 # JBM Fuel Validator
 
-Validates supplier fuel invoices (PDF) against the fuel transaction exports (FMS / RPS CSV), with
-import history, review queues, versioned validation batches, approval, a fuel split
-(Quads / Subcontractors / Combined / Own fleet) and Excel/CSV export.
+Compares fuel records in three steps and reports where they match and where there are gaps:
+**TMS** (the fleet's own fill records) → **FMS / RPS** pump transactions → **supplier invoices** (PDF).
+The comparison is the home page; it changes no data. Also: import history, invoice review, validation
+batches with approval, a fuel split (Quads / Subcontractors / Combined / Own fleet) and Excel export.
 
 ## Stack
 Next.js 16 (App Router) · Prisma 7 on PostgreSQL 18 (local service `postgresql-x64-18`) · decimal.js for all
@@ -57,9 +58,50 @@ Runs the real sample files through the running app over HTTP, against a throwawa
 DATABASE_URL=<…/fuel_validator_e2e…> BASE_URL=http://127.0.0.1:3092 npx tsx scripts/e2e-smoke.ts
 ```
 
+## End-to-end test of the comparison (v3)
+`powershell -ExecutionPolicy Bypass -File scriptsRun-E2E-Compare.ps1` wipes and rebuilds the throwaway
+`fuel_validator_e2e` database (same server and role as .env), builds this working copy into
+`%TEMP%v-e2e-compareapp` (never the repo's .next, which production serves), starts it on 127.0.0.1:3092 and
+runs `scripts/e2e-compare.ts`: TMS + all FMS/RPS exports + invoices uploaded over HTTP, the November comparison
+checked against the hand-verified figures through the pages and the Excel export, a corrected TMS export replacing
+and then restoring fills, a tolerance change, permissions and the audit trail.
+
 ## Browser smoke test
 Drives Chrome through sign-in, uploads, invoice review, a batch run and export (`scripts/ui-smoke.mjs`; needs the
 sample data and a throwaway `*_ui_e2e` database; see the header of the script).
+
+## The comparison (v3, home page)
+Pick a period. One upload box (Imports) takes all three CSV exports; a TMS diesel summary is recognised by its
+columns. Overlapping FMS/RPS exports (a month export after a weekly one) are fine: transactions already stored with
+the same values are skipped. Account payments in the FMS export ("Payment" in the Depot column) are skipped as not fuel.
+Middelburg moved from FMS ("Middelburg Truckstop") to RPS ("Middelburg") on 20/11/2026; both map to the Middelburg site. A TMS import **replaces** the TMS fills already stored for the dates it covers (the TMS is the master and
+fills are corrected there), so a corrected export can simply be imported again.
+
+**Step 1: TMS ↔ FMS/RPS**, per vehicle (registration, letters and digits only). Each record ends up in exactly one line:
+
+| Result | Meaning |
+|---|---|
+| Matched | same day, litres within the tolerance (default 1 L: the TMS often rounds, 400 against 400.27 pumped) |
+| Matched, date differs | litres within the tolerance, dates up to N days apart (default 1: office capture is often date-only or late) |
+| Matched, split fill | one fill = 2..3 records on the other side, totals within the tolerance |
+| Litres differ *(gap)* | same vehicle, same day, litres further apart than the tolerance |
+| In TMS, not in FMS/RPS *(gap)* | TMS fill at a station that is an FMS/RPS site, no pump record |
+| In FMS/RPS, not in TMS *(gap)* | pump record for a vehicle the TMS tracks, no TMS fill |
+| In TMS, other station | station that no site lists (e.g. Izusa Depo): no pump record expected |
+| Vehicle not in TMS | pump record for a vehicle that never appears in the TMS (equipment, bowsers, subcontractors) |
+
+The TMS station is not used to match (drivers sometimes pick the wrong one); a matched line whose station is not the
+pump's site is flagged. Which TMS station is which site: Reference data → Sites → *TMS station names*. Tolerance,
+days apart and split size: Settings → Comparison.
+
+**Step 2: FMS/RPS ↔ invoices** uses the validation engine below (groups per supplier × site × account × day × price
+against confirmed invoice lines); each pump transaction carries its group's result into Step 1's lines.
+
+Views: overview (flow, tiles per result, day by day, by TMS station, by depot), every line with filters (gaps by
+default), invoice groups, by vehicle. **Export Excel** gives the same as sheets (Summary, Day by day, Gaps, All lines,
+Invoice groups, Vehicles, TMS stations, FMS-RPS depots). Self-checks: every record in the period is in exactly one
+line, totals tie, and the result is the same whatever order the rows arrive in (tests/compare.test.ts, including a
+golden run on the sample TMS export over the whole of November).
 
 ## How validation works (summary)
 1. Transactions are dated by the export profile's timestamp (RPS: *Dispensed At*), mapped depot → site and fleet
