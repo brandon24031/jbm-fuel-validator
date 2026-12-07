@@ -19,31 +19,31 @@ export default async function SettingsPage() {
   const [v, sec, st, ocr, cmp] = await Promise.all([getSetting("validation"), getSetting("security"), getSetting("storage"), getSetting("ocr"), getSetting("comparison")]);
   return (
     <>
-      <PageHeader title="Settings" subtitle="Every change is recorded in the audit log. The comparison always uses the current settings." />
+      <PageHeader title="Settings" />
       <Card title="Comparison: TMS against FMS / RPS" className="scroll-mt-4">
         <form id="comparison" action={saveSettingsAction} className="grid max-w-4xl gap-4 md:grid-cols-3">
           <input type="hidden" name="_key" value="comparison" />
-          <Field label="Litre tolerance (L)" help="Largest difference between TMS litres and pump litres still counted as the same fill. The TMS often rounds (400 against 400.27 pumped)."><input name="litreTolerance" className="input w-full" defaultValue={cmp.litreTolerance} /></Field>
-          <Field label="Days apart" help="How many days the TMS date may be from the pump date (office capture is often date-only or a day late). 0 to 3."><input name="dateWindowDays" type="number" min={0} max={3} className="input w-full" defaultValue={cmp.dateWindowDays} /></Field>
-          <Field label="Split fills: max records" help="One TMS fill pumped as several transactions (or the other way round) is matched on the total, up to this many records. 1 = off."><input name="maxSplitParts" type="number" min={1} max={4} className="input w-full" defaultValue={cmp.maxSplitParts} /></Field>
+          <Field label="Litre tolerance (L)" help="TMS often rounds (400 vs 400.27)."><input name="litreTolerance" className="input w-full" defaultValue={cmp.litreTolerance} /></Field>
+          <Field label="Days apart" help="TMS date vs pump date, 0–3."><input name="dateWindowDays" type="number" min={0} max={3} className="input w-full" defaultValue={cmp.dateWindowDays} /></Field>
+          <Field label="Split fills: max records" help="1 = off."><input name="maxSplitParts" type="number" min={1} max={4} className="input w-full" defaultValue={cmp.maxSplitParts} /></Field>
           <div className="md:col-span-3"><button className="btn">Save comparison settings</button></div>
         </form>
       </Card>
       <Card title="Validation (FMS / RPS against invoices)" className="scroll-mt-4">
         <form id="validation" action={saveSettingsAction} className="grid max-w-4xl gap-4 md:grid-cols-3">
           <input type="hidden" name="_key" value="validation" />
-          <Field label="Litre tolerance (L)" help="Largest litre difference still treated as a match. 0 = exact."><input name="litreTolerance" className="input w-full" defaultValue={v.litreTolerance} /></Field>
-          <Field label="Amount tolerance (R)" help="Largest amount difference still treated as a match. 0 = exact to the invoice's decimals."><input name="amountTolerance" className="input w-full" defaultValue={v.amountTolerance} /></Field>
-          <Field label="Rounding" help="How expected amounts are rounded to the invoice's decimals.">
+          <Field label="Litre tolerance (L)" help="0 = exact."><input name="litreTolerance" className="input w-full" defaultValue={v.litreTolerance} /></Field>
+          <Field label="Amount tolerance (R)" help="0 = exact."><input name="amountTolerance" className="input w-full" defaultValue={v.amountTolerance} /></Field>
+          <Field label="Rounding">
             <select name="roundingMode" className="input w-full" defaultValue={v.roundingMode}><option value="HALF_UP">Half up</option><option value="HALF_EVEN">Half even (banker's)</option><option value="DOWN">Down (truncate)</option></select>
           </Field>
-          <Field label="Row amount tolerance (R)" help="Export rows where litres × price differs from the row amount by more than this are flagged."><input name="rowAmountTolerance" className="input w-full" defaultValue={v.rowAmountTolerance} /></Field>
-          <Field label="Price differs from contract price" help="Show it in the invoice comparison as an error or as a warning.">
+          <Field label="Row amount tolerance (R)" help="Flags rows where litres × price ≠ amount."><input name="rowAmountTolerance" className="input w-full" defaultValue={v.rowAmountTolerance} /></Field>
+          <Field label="Price differs from contract price">
             <select name="contractPriceMismatch" className="input w-full" defaultValue={v.contractPriceMismatch}><option value="WARNING">Warning</option><option value="ERROR">Error</option></select>
           </Field>
-          <Field label="Diagnostic search: days either side" help="How far suggestions search for transactions that might explain a variance."><input name="diagnosticDays" type="number" min={0} max={7} className="input w-full" defaultValue={v.diagnosticDays} /></Field>
+          <Field label="Diagnostic search: days either side" help="0–7."><input name="diagnosticDays" type="number" min={0} max={7} className="input w-full" defaultValue={v.diagnosticDays} /></Field>
           <Field label="Diagnostic search: max transactions combined" help="1 to 3."><input name="diagnosticMaxCombination" type="number" min={1} max={3} className="input w-full" defaultValue={v.diagnosticMaxCombination} /></Field>
-          <Field label="Invoices"><label className="flex items-center gap-2 text-sm"><input type="checkbox" name="autoConfirmTextInvoices" defaultChecked={v.autoConfirmTextInvoices} /> Auto-confirm invoices read from PDF text that pass every check</label></Field>
+          <Field label="Invoices"><label className="flex items-center gap-2 text-sm"><input type="checkbox" name="autoConfirmTextInvoices" defaultChecked={v.autoConfirmTextInvoices} /> Auto-confirm invoices that pass every check</label></Field>
           <div className="md:col-span-3"><button className="btn">Save validation settings</button></div>
         </form>
       </Card>
@@ -60,7 +60,7 @@ export default async function SettingsPage() {
       <Card title="File storage">
         <form id="storage" action={saveSettingsAction} className="grid max-w-4xl gap-4 md:grid-cols-3">
           <input type="hidden" name="_key" value="storage" />
-          <div className="md:col-span-2"><Field label="Folder for uploaded originals" help="Files already stored stay where they are."><input name="filesPath" className="input w-full" defaultValue={st.filesPath} /></Field></div>
+          <div className="md:col-span-2"><Field label="Folder for uploaded originals"><input name="filesPath" className="input w-full" defaultValue={st.filesPath} /></Field></div>
           <Field label="Max upload size (MB)"><input name="maxUploadMb" type="number" className="input w-full" defaultValue={st.maxUploadMb} /></Field>
           <div className="md:col-span-3"><button className="btn">Save storage settings</button></div>
         </form>
@@ -68,17 +68,16 @@ export default async function SettingsPage() {
       <Card title="AI (OpenRouter)">
         <form id="ocr" action={saveSettingsAction} className="grid max-w-4xl gap-4 md:grid-cols-3">
           <input type="hidden" name="_key" value="ocr" />
-          <div className="md:col-span-3"><label className="flex items-center gap-2 text-sm"><input type="checkbox" name="enabled" defaultChecked={ocr.enabled} /> Enable AI extraction for invoice pages the PDF text reader cannot read</label></div>
-          <Field label="Model id" help="OpenRouter model that accepts PDF input, e.g. a vision-capable model."><input name="model" className="input w-full" defaultValue={ocr.model} /></Field>
+          <div className="md:col-span-3"><label className="flex items-center gap-2 text-sm"><input type="checkbox" name="enabled" defaultChecked={ocr.enabled} /> AI extraction for unreadable invoice pages</label></div>
+          <Field label="Model id" help="OpenRouter, must accept PDF."><input name="model" className="input w-full" defaultValue={ocr.model} /></Field>
           <Field label="PDF handling">
             <select name="pdfEngine" className="input w-full" defaultValue={ocr.pdfEngine}><option value="native">Model reads the PDF (native)</option><option value="mistral-ocr">OCR engine (mistral-ocr)</option><option value="pdf-text">Text layer only</option></select>
           </Field>
           <Field label="API key" help={ocr.apiKeyEncrypted ? "A key is stored (encrypted). Leave blank to keep it." : "No key stored."}><input name="apiKey" type="password" autoComplete="off" className="input w-full" /></Field>
           <Field label="Timeout (seconds)"><input name="timeoutSeconds" type="number" className="input w-full" defaultValue={ocr.timeoutSeconds} /></Field>
-          <div className="md:col-span-3"><label className="flex items-center gap-2 text-sm"><input type="checkbox" name="crossCheckEnabled" defaultChecked={ocr.crossCheckEnabled} /> Independent AI cross-check of every invoice: the AI re-reads each PDF without seeing the stored figures; invoices are only auto-confirmed when every field agrees</label></div>
-          <Field label="Cross-check model" help="Leave blank to use the model above. A different model makes a shared misreading less likely."><input name="crossCheckModel" className="input w-full" defaultValue={ocr.crossCheckModel} /></Field>
+          <div className="md:col-span-3"><label className="flex items-center gap-2 text-sm"><input type="checkbox" name="crossCheckEnabled" defaultChecked={ocr.crossCheckEnabled} /> AI cross-check of every invoice (it can hold an invoice back, never change a figure)</label></div>
+          <Field label="Cross-check model" help="Blank = same as above."><input name="crossCheckModel" className="input w-full" defaultValue={ocr.crossCheckModel} /></Field>
           {ocr.apiKeyEncrypted && <Field label="Remove key"><label className="flex items-center gap-2 text-sm"><input type="checkbox" name="_clearKey" /> Delete the stored key</label></Field>}
-          <p className="text-xs text-slate-500 md:col-span-3">AI results are never used directly: every AI-extracted invoice is held for a person to check against the PDF and confirm. The cross-check can only hold an invoice back or re-open it; it never changes a figure.</p>
           <div className="md:col-span-3"><button className="btn">Save AI settings</button></div>
         </form>
       </Card>

@@ -75,13 +75,13 @@ export default async function InvoiceDetail({ params }: { params: Promise<{ id: 
               {cc?.at && <span className="text-slate-500">{dt(new Date(cc.at))}</span>}
               {!!cc?.attempts && <span className="text-slate-500">attempt {cc.attempts}</span>}
             </div>
-            {inv.crossCheckStatus === "AGREED" && <p className="text-sm text-green-800">The AI read the PDF on its own, without seeing these figures, and every field agrees.</p>}
-            {inv.crossCheckStatus === "PENDING" && <p className="text-sm text-amber-800">Queued: the AI will read the PDF on its own and compare every field.{cc?.error ? ` Last attempt failed: ${cc.error}` : ""}</p>}
-            {inv.crossCheckStatus === "FAILED" && <p className="text-sm text-red-800">The AI read could not be completed: {cc?.error}. Check the figures against the PDF yourself, or run it again.</p>}
-            {inv.crossCheckStatus === "SKIPPED" && <p className="text-sm text-slate-600">Not cross-checked ({inv.importFileId ? "the cross-check was switched off when this invoice was stored" : "no PDF"}).</p>}
+            {inv.crossCheckStatus === "AGREED" && <p className="text-sm text-green-800">AI read agrees on every field.</p>}
+            {inv.crossCheckStatus === "PENDING" && <p className="text-sm text-amber-800">AI check queued.{cc?.error ? ` Last attempt failed: ${cc.error}` : ""}</p>}
+            {inv.crossCheckStatus === "FAILED" && <p className="text-sm text-red-800">AI check failed: {cc?.error}</p>}
+            {inv.crossCheckStatus === "SKIPPED" && <p className="text-sm text-slate-600">Not cross-checked.</p>}
             {inv.crossCheckStatus === "DISAGREED" && (
               <>
-                <p className="mb-2 text-sm text-red-800">The AI read the PDF differently. Check these fields against the PDF before confirming; a note is required to confirm.</p>
+                <p className="mb-2 text-sm text-red-800">The AI read these fields differently. Check the PDF; confirming needs a note.</p>
                 <table className="data">
                   <thead><tr><th>Field</th><th>Stored (used in the comparison)</th><th>AI read</th></tr></thead>
                   <tbody>{(cc?.differences ?? []).map((d, i) => <tr key={i}><td>{d.field}</td><td className="font-medium">{d.stored}</td><td className="text-red-800">{d.ai}</td></tr>)}</tbody>
@@ -94,7 +94,7 @@ export default async function InvoiceDetail({ params }: { params: Promise<{ id: 
           </Card>
           <Card title="Checks">
             {issues.length === 0 && arithmetic.length === 0 ? (
-              <p className="text-sm text-green-800">All arithmetic checks pass: quantity × price = line totals, lines add up to the totals, VAT is consistent.</p>
+              <p className="text-sm text-green-800">All totals add up.</p>
             ) : (
               <ul className="list-disc space-y-1 pl-5 text-sm text-red-800">
                 {[...issues, ...arithmetic.filter((a) => !issues.some((i) => i.code === a.code && i.message === a.message))].map((x, i) => <li key={i}>[{x.code}] {x.message}</li>)}
@@ -133,7 +133,7 @@ export default async function InvoiceDetail({ params }: { params: Promise<{ id: 
                   {activeOthers.length > 0 && <button name="action" value="SUPERSEDE_OTHERS" className="btn">This version replaces the others</button>}
                   <button name="action" value="REJECT" className="btn btn-danger">Reject</button>
                 </div>
-                {activeOthers.length > 0 && <p className="text-xs text-amber-800"><Badge tone="amber">Version conflict</Badge> The supplier issued this invoice number more than once with different contents. No version is used in the comparison until one replaces the others.</p>}
+                {activeOthers.length > 0 && <p className="text-xs text-amber-800"><Badge tone="amber">Version conflict</Badge> Issued more than once with different contents; none is used until one replaces the others.</p>}
               </form>
             ) : <p className="text-sm text-slate-500">{inv.reviewStatus === "PENDING" ? "Waiting for a reviewer." : "No further review actions."}</p>}
           </Card>

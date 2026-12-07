@@ -28,14 +28,12 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
   const qs = (s: string) => `/invoices?status=${s}${sp.from ? `&from=${sp.from}` : ""}${sp.to ? `&to=${sp.to}` : ""}${sp.q ? `&q=${encodeURIComponent(sp.q)}` : ""}`;
   return (
     <>
-      <PageHeader title="Invoices" subtitle="Supplier invoices: upload, review and confirm" actions={user.permissions.has("invoices.upload") && <Link className="btn btn-secondary" href="/invoices/new">Enter an invoice manually</Link>} />
+      <PageHeader title="Invoices" actions={user.permissions.has("invoices.upload") && <Link className="btn btn-secondary" href="/invoices/new">Enter an invoice manually</Link>} />
       {user.permissions.has("invoices.upload") && <Card title="Upload invoice PDFs"><InvoiceUpload /></Card>}
 
       {failures.length > 0 && (
         <Card title={`Unreadable pages (${failures.length})`}>
-          <p className="mb-3 text-xs text-slate-600">
-            These pages could not be read from the PDF text. {ocr.enabled ? "Use AI OCR to extract them; the result always needs a review." : "AI OCR is switched off in Settings."} You can also type them in.
-          </p>
+          <p className="mb-3 text-xs text-slate-600">Not readable from the PDF text. {ocr.enabled ? "Extract with AI (needs review) or enter manually." : "Enter manually."}</p>
           <table className="data">
             <thead><tr><th>File</th><th>Page</th><th>Problem</th><th></th></tr></thead>
             <tbody>

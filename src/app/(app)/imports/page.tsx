@@ -21,7 +21,7 @@ export default async function ImportsPage() {
   ];
   return (
     <>
-      <PageHeader title="Imports" subtitle="TMS diesel summaries (the fleet’s own fill records) and the FMS / RPS pump transaction exports" />
+      <PageHeader title="Imports" />
       {user.permissions.has("imports.upload") && (
         <Card title="Import exports">
           <TransactionUpload fleetGroups={accounts.map((a) => a.code)} />
@@ -36,7 +36,7 @@ export default async function ImportsPage() {
             ))}
           </tbody>
         </table>
-        <p className="mt-2 text-xs text-slate-500">Next: <Link className="underline" href="/invoices">import the supplier invoices</Link>, then open the <Link className="underline" href="/">Comparison</Link>. Depots and TMS stations not seen before get a site automatically (Reference data → Sites, marked New).</p>
+        <p className="mt-2 text-xs text-slate-500">Next: <Link className="underline" href="/invoices">invoices</Link>, then the <Link className="underline" href="/">Comparison</Link>.</p>
       </Card>
       <Card title="Import history">
         {files.length === 0 ? <Empty>No exports imported yet.</Empty> : (

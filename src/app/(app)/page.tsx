@@ -41,7 +41,7 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
     <>
       <PageHeader
         title="Fuel comparison"
-        subtitle={<>TMS fills → FMS / RPS pump transactions → supplier invoices. Comparisons only: nothing here changes any data. Litre tolerance {settings.litreTolerance} L, dates up to {settings.dateWindowDays} day(s) apart (Settings).</>}
+        subtitle={<>TMS → FMS / RPS → invoices · tolerance {settings.litreTolerance} L, ±{settings.dateWindowDays} day</>}
         actions={user.permissions.has("reports.export") ? <a className="btn" href={`/api/compare/export?from=${period.from}&to=${period.to}`}>Export Excel</a> : undefined}
       />
       {sp.denied && (
@@ -58,13 +58,7 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
 
       {(tmsCount === 0 || txCount === 0) && (
         <div className="mb-4 rounded-md border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
-          {tmsCount === 0 && "No TMS export has been imported yet. "}
-          {txCount === 0 && "No FMS / RPS export has been imported yet. "}
-          <ol className="mt-1 list-decimal pl-5">
-            <li><Link className="underline" href="/imports">Imports</Link>: the TMS diesel summary and the FMS / RPS transaction exports (any order; overlapping exports are fine).</li>
-            <li><Link className="underline" href="/invoices">Invoices</Link>: the supplier invoice PDFs.</li>
-            <li>Here: pick the period. Every fill is shown as matched or as a gap; Export Excel gives the same result as a workbook.</li>
-          </ol>
+          {`Missing: ${[tmsCount === 0 && "TMS export", txCount === 0 && "FMS / RPS exports"].filter(Boolean).join(", ")}. `}<Link className="underline" href="/imports">Import</Link>
         </div>
       )}
       {!c.integrity.ok && (
@@ -74,21 +68,20 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
       )}
       {notCovered.length > 0 && tmsCount > 0 && txCount > 0 && (
         <div className="mb-4 rounded-md border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
-          The imported data does not cover the whole period: {notCovered.map((x) => `${x.source} ${x.from ?? "none"} → ${x.to ?? "none"}`).join(", ")}. Days outside an export’s dates show up as gaps on the other side (fuel on days no confirmed invoice covers shows as not invoiced).
+          Data does not cover the whole period: {notCovered.map((x) => `${x.source} ${x.from ?? "none"} → ${x.to ?? "none"}`).join(", ")}
         </div>
       )}
       {data.pendingInvoices > 0 && (
         <div className="mb-4 rounded-md border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
-          {data.pendingInvoices} invoice(s) dated in this period are still waiting for review and are not in the invoice comparison. <Link className="underline" href="/invoices?status=PENDING">Review them</Link>.
+          {data.pendingInvoices} invoice(s) in this period await review. <Link className="underline" href="/invoices?status=PENDING">Review</Link>
         </div>
       )}
 
       {data.newSites.length > 0 && (
         <div className="mb-4 rounded-md border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
-          <b>{`${data.newSites.length} new site${data.newSites.length === 1 ? " was" : "s were"} found in the imported data`}</b> and created automatically, so their fills are included:{" "}
-          {data.newSites.slice(0, 6).map((x) => x.discoveredFrom ?? x.name).join(", ")}{data.newSites.length > 6 ? ` and ${data.newSites.length - 6} more` : ""}.
-          {" "}Until the supplier, invoice labels and contract prices are set, their fuel shows as not invoiced; a TMS station shows as without FMS/RPS until its site has a depot.{" "}
-          {user.permissions.has("reference.manage") ? <Link className="underline" href="/reference?tab=sites">Complete or merge them</Link> : "An administrator completes them under Reference data."}
+          <b>{`${data.newSites.length} new site${data.newSites.length === 1 ? "" : "s"} to set up:`}</b>{" "}
+          {data.newSites.slice(0, 6).map((x) => x.name).join(", ")}{data.newSites.length > 6 ? ` +${data.newSites.length - 6}` : ""}.{" "}
+          {user.permissions.has("reference.manage") && <Link className="underline" href="/reference?tab=sites">Set up</Link>}
         </div>
       )}
 
@@ -175,7 +168,7 @@ function Overview({ data, href }: { data: LoadedComparison; href: Href }) {
   );
   return (
     <>
-      <Card title="Step 1: TMS fills against FMS / RPS pump transactions" actions={<span className="text-xs text-slate-500">{s.stationDiffers ? `${n(s.stationDiffers)} matched line(s) have a TMS station that differs from the pump’s site` : ""}</span>}>
+      <Card title="Step 1: TMS fills against FMS / RPS pump transactions" actions={<span className="text-xs text-slate-500">{s.stationDiffers ? `${n(s.stationDiffers)} matched at a different station` : ""}</span>}>
         <div className="mb-2 text-xs font-semibold text-slate-500">Matched</div>
         <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-3">{(["MATCHED", "MATCHED_DATE", "MATCHED_SPLIT"] as LinkStatus[]).map(tile)}</div>
         <div className="mb-2 text-xs font-semibold text-red-700">Gaps to explain</div>
@@ -197,7 +190,7 @@ function Overview({ data, href }: { data: LoadedComparison; href: Href }) {
         </div>
       </Card>
 
-      <Card title="Fuel split (FMS / RPS pump transactions)" actions={<span className="text-xs text-slate-500">Rules under Reference data → Fuel split</span>}>
+      <Card title="Fuel split">
         <table className="data">
           <thead><tr><th>Category</th><th className="num">Transactions</th><th className="num">Litres</th><th className="num">Share</th><th className="num">Pump amount</th><th className="num">Litres invoiced, matching</th></tr></thead>
           <tbody>
@@ -268,7 +261,6 @@ function Overview({ data, href }: { data: LoadedComparison; href: Href }) {
               })}
             </tbody>
           </table>
-          <p className="mt-2 text-xs text-slate-500">Which TMS station is which site is set under Reference data → Sites. A station is compared once its site has an FMS / RPS depot.</p>
         </Card>
         <Card title="FMS / RPS by depot">
           <div className="overflow-auto">
@@ -324,7 +316,7 @@ function Lines({ data, sp, href }: { data: LoadedComparison; sp: SP; href: Href 
   const rows = all.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const status = sp.status ?? "gaps";
   return (
-    <Card title={`${n(all.length)} line(s)`} actions={<span className="text-xs text-slate-500">One line per fill: a TMS fill and the pump transaction(s) it matched, or a record with nothing on the other side.</span>}>
+    <Card title={`${n(all.length)} line(s)`}>
       <form method="get" className="mb-3 flex flex-wrap items-end gap-3">
         <input type="hidden" name="from" value={c.period.from} /><input type="hidden" name="to" value={c.period.to} /><input type="hidden" name="view" value="lines" />
         <div>
@@ -397,7 +389,7 @@ function Lines({ data, sp, href }: { data: LoadedComparison; sp: SP; href: Href 
           {Array.from({ length: pages }, (_, i) => i + 1).map((p) => (
             <Link key={p} className={p === page ? "font-semibold" : "underline"} href={href({ view: "lines", status, inv: sp.inv, day: sp.day, q: sp.q, page: String(p) })}>{p}</Link>
           ))}
-          <span className="text-xs text-slate-500">(Export Excel for every line on one sheet.)</span>
+          
         </div>
       )}
     </Card>

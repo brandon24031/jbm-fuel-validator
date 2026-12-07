@@ -101,7 +101,7 @@ async function main() {
   /* ---------------- Empty state and permissions ---------------- */
   const empty = await fetch(BASE + "/", { headers: { cookie: admin } });
   const emptyHtml = await empty.text();
-  check(empty.status === 200 && emptyHtml.includes("No TMS export has been imported yet"), "comparison page renders before any import and says what is missing");
+  check(empty.status === 200 && emptyHtml.includes("Missing: TMS export, FMS / RPS exports"), "comparison page renders before any import and says what is missing");
   const vUp = await upload(viewer, "/api/imports/transactions", "x.csv", new TextEncoder().encode("a,b\n1,2\n"));
   check(vUp.status === 403, `viewer cannot upload (${vUp.status})`);
 
@@ -158,7 +158,7 @@ async function main() {
     check(r.status === 200 && html.includes("Fuel comparison") && !html.includes("Self-check failed"), `viewer sees the ${v} view, self-checks pass`);
     if (v === "overview") {
       check(html.includes("Deal Party PE") && html.includes("new site, set-up needed") && !html.includes("not mapped to a site"), "Deal Party PE is compared as a new site (nothing unmapped)");
-      check(html.includes("11 new sites were found"), "the comparison says which new sites need completing");
+      check(html.includes("11 new sites to set up"), "the comparison says which new sites need completing");
       check(html.includes("Middelburg Truckstop"), "Middelburg on FMS (to 20/11) and RPS (from 20/11) both shown");
     }
   }
@@ -233,7 +233,7 @@ async function main() {
   check(dpRow !== "", `Deal Party PE is in the depot sheet: ${dpRow.slice(0, 160)}`);
   const ref = await fetch(`${BASE}/reference?tab=sites`, { headers: { cookie: admin } });
   const refHtml = await ref.text();
-  check(ref.status === 200 && refHtml.includes("Created automatically for") && refHtml.includes("Same place as"), "Reference data → Sites shows the new sites with complete / merge");
+  check(ref.status === 200 && refHtml.includes("Fill in and Save, or merge into") && refHtml.includes("Same place as"), "Reference data → Sites shows the new sites with complete / merge");
   const izusa = (await db.query(`SELECT id FROM "Site" WHERE name='Izusa Depo'`)).rows[0].id as string;
   const save = await formPost(admin, "/reference", "saveSiteAction", { id: izusa, name: "Izusa Depo", supplierId: "UNASSIGNED", invoiceReferenceTokens: "", invoiceDescriptionTokens: "", tmsStationNames: "Izusa Depo", active: "on" });
   check(save.flash?.type === "ok" && (await db.query(`SELECT "needsSetup" FROM "Site" WHERE id=$1`, [izusa])).rows[0].needsSetup === false, "saving a new site marks it as completed");
@@ -243,7 +243,7 @@ async function main() {
   check(merge.flash?.type === "ok" && moved.length === 1 && moved[0].siteId === "PE_KATANGA" && gone === 0, "merging a new site into an existing one moves its depot and removes it");
   const after = await fetch(`${BASE}/?${NOV}`, { headers: { cookie: viewer } });
   const afterHtml = await after.text();
-  check(after.status === 200 && afterHtml.includes("9 new sites were found") && !afterHtml.includes("Self-check failed"), "after completing one and merging one, 9 new sites remain; self-checks pass");
+  check(after.status === 200 && afterHtml.includes("9 new sites to set up") && !afterHtml.includes("Self-check failed"), "after completing one and merging one, 9 new sites remain; self-checks pass");
   const e6 = await exportSummary(validator);
   check(Object.entries(GOLDEN).every(([k, v]) => e6.summary.get(k) === v), "the TMS comparison is unchanged by the merge (Deal Party fills are vehicles the TMS does not track)");
 

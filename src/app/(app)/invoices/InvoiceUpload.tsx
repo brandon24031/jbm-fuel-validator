@@ -44,9 +44,7 @@ export function InvoiceUpload() {
         </div>
         <button className="btn" disabled={busy || files.length === 0} onClick={upload}>{busy ? "Reading…" : `Upload ${files.length || ""} file${files.length === 1 ? "" : "s"}`}</button>
       </div>
-      <p className="mt-2 text-xs text-slate-500">
-        Invoices whose text reads cleanly and passes every arithmetic check are confirmed automatically, if that setting is on. Everything else waits for review. Pages that cannot be read (scans) are listed for AI OCR or manual entry.
-      </p>
+      <p className="mt-2 text-xs text-slate-500">Invoices that pass every check are confirmed automatically (Settings); others wait for review.</p>
       {results.map((r, i) => (
         <div key={i} className={`mt-3 rounded-md border p-3 text-sm ${r.ok && !r.failedPages.length ? "border-green-300 bg-green-50" : r.ok ? "border-amber-300 bg-amber-50" : "border-red-300 bg-red-50"}`}>
           <div className="font-semibold">{r.fileName}</div>

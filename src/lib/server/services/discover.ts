@@ -38,5 +38,4 @@ export async function discoverSites(actor: Actor): Promise<SiteToCreate[]> {
   return todo;
 }
 
-export const discoveredMessage = (s: SiteToCreate) =>
-  `New site created for ${s.discoveredFrom}: its fills are compared from now on. Complete its details (supplier, invoice labels, contract prices) or merge it into an existing site under Reference data → Sites.`;
+export const discoveredMessage = (s: SiteToCreate) => `New site for ${s.discoveredFrom}: set it up under Reference data → Sites.`;

@@ -22,7 +22,7 @@ export default async function ReferencePage({ searchParams }: { searchParams: Pr
   const tab = (await searchParams).tab ?? "suppliers";
   return (
     <>
-      <PageHeader title="Reference data" subtitle="How exports and invoices are matched up. The comparison always uses the current reference data." />
+      <PageHeader title="Reference data" />
       <Tabs active={tab} tabs={TABS.map(([k, l]) => ({ key: k, label: l, href: `/reference?tab=${k}` }))} />
       {tab === "suppliers" && <Suppliers />}
       {tab === "sites" && <Sites />}
@@ -51,7 +51,7 @@ async function Suppliers() {
   );
   return (
     <Card title="Suppliers">
-      <p className="mb-2 text-xs text-slate-500">The VAT number on the invoice identifies the supplier; the printed name must not contradict it. Decimals: blank = use what the invoice prints.</p>
+      <p className="mb-2 text-xs text-slate-500">The invoice VAT number identifies the supplier. Decimals blank = as printed.</p>
       {rows.map((s) => <div key={s.id}>{form(s)}</div>)}
       <div className="mt-3 rounded bg-slate-50 px-2"><div className="pt-2 text-xs font-semibold">New supplier</div>{form()}</div>
     </Card>
@@ -74,13 +74,13 @@ async function Sites() {
   );
   return (
     <Card title="Sites">
-      <p className="mb-2 text-xs text-slate-500">A depot or TMS station seen in an import that no site covers gets a new site automatically (marked New), so its fills are never left out. An invoice reference such as &quot;MARKMAN RR - 23/11/2026&quot; is split at the date; the label before it identifies the site. If no label matches, the line description is used. TMS station names (as the TMS export prints them, comma-separated) tell the comparison which TMS station is this site; one TMS station can be several sites (JBM PE is Markman Ranger Road and PE Katanga).</p>
+      <p className="mb-2 text-xs text-slate-500">New sites are created automatically from imports. TMS station names: as printed in the TMS export, comma-separated.</p>
       {rows.map((s) => (
         <div key={s.id} className={s.needsSetup ? "my-2 rounded border border-amber-300 bg-amber-50 px-2" : ""}>
           {s.needsSetup && (
             <div className="flex flex-wrap items-center gap-2 pt-2 text-xs">
               <Badge tone="amber">New</Badge>
-              <span>Created automatically for {s.discoveredFrom ?? "imported data"}. Fill in the supplier and invoice labels (and contract prices) and Save, or if it is an existing site, merge it:</span>
+              <span>From {s.discoveredFrom ?? "an import"}. Fill in and Save, or merge into:</span>
               <form action={A.mergeSiteAction} className="flex items-center gap-1">
                 <input type="hidden" name="id" value={s.id} />
                 <select name="intoId" className="input py-0.5 text-xs" defaultValue="" required>
@@ -113,7 +113,7 @@ async function Accounts() {
   );
   return (
     <Card title="Fleet accounts (how the supplier bills)">
-      <p className="mb-2 text-xs text-slate-500">Each invoice is addressed to one account. The customer name on the invoice selects the account. The fleet group in the export (e.g. the RPS Contractor column or the FMS file name) must equal an account code.</p>
+      <p className="mb-2 text-xs text-slate-500">The invoice customer name selects the account; the export fleet group must equal an account code.</p>
       {rows.map((a) => <div key={a.id}>{form(a)}</div>)}
       <div className="mt-3 rounded bg-slate-50 px-2"><div className="pt-2 text-xs font-semibold">New account</div>{form()}</div>
     </Card>
@@ -149,7 +149,7 @@ async function Mappings() {
     <>
       {unmapped.length > 0 && (
         <Card title={`Depots in imported data with no mapping (${unmapped.length})`}>
-          <p className="mb-2 text-xs text-slate-500">New depots normally get a site automatically on import. These are not covered (e.g. a rule exists only for another fleet group): the comparison shows their fuel as not checked until they are mapped or excluded.</p>
+          <p className="mb-2 text-xs text-slate-500">No mapping covers these; their fuel shows as not checked.</p>
           {unmapped.map((u) => (
             <div key={`${u.profileCode}|${u.depot}|${u.fleetGroup}`}>
               <div className="flex items-center gap-2 pt-2 text-xs">
@@ -161,7 +161,7 @@ async function Mappings() {
         </Card>
       )}
       <Card title="Depot mappings">
-        <p className="mb-2 text-xs text-slate-500">Maps the depot in an export (optionally only for one fleet group) to the supplier site, and the account it is billed to. &quot;Bill to: Fleet group&quot; uses the transaction&apos;s own fleet group. A rule for a specific fleet group beats a rule for any group.</p>
+        <p className="mb-2 text-xs text-slate-500">A fleet-group rule beats an any-group rule. Bill to “Fleet group” uses the transaction’s own fleet group.</p>
         {rows.map((r) => <div key={r.id}>{form(r)}</div>)}
         <div className="mt-3 rounded bg-slate-50 px-2"><div className="pt-2 text-xs font-semibold">New mapping</div>{form()}</div>
       </Card>
@@ -189,7 +189,7 @@ async function Prices() {
   );
   return (
     <Card title="Contract prices">
-      <p className="mb-2 text-xs text-slate-500">When the price changes, set the end date on the old price and add the new one. Prices for the same site and account may not overlap.</p>
+      <p className="mb-2 text-xs text-slate-500">Prices for the same site and account may not overlap.</p>
       {rows.map((p) => <div key={p.id}>{form(p)}</div>)}
       <div className="mt-3 rounded bg-slate-50 px-2"><div className="pt-2 text-xs font-semibold">New price</div>{form()}</div>
     </Card>
@@ -227,7 +227,6 @@ async function Split() {
     <>
       {uncategorised.length > 0 && (
         <Card title={`Imported fuel no rule covers (${uncategorised.length})`}>
-          <p className="mb-2 text-xs text-slate-500">These transactions are Uncategorised in the fuel split on the Comparison page until a rule below covers them.</p>
           <table className="data">
             <thead><tr><th>Fleet group</th><th>Vehicle / unit</th><th className="num">Transactions</th><th className="num">Litres</th></tr></thead>
             <tbody>
@@ -246,8 +245,7 @@ async function Split() {
       </Card>
       <Card title="Category rules">
         <p className="mb-2 text-xs text-slate-500">
-          Rules are checked in order; the first that matches decides the category. Comparison ignores case and extra spaces.
-          There is no default category: a transaction no rule matches is shown as <strong>Uncategorised</strong> in the fuel split.
+          First matching rule wins; no match = Uncategorised.
         </p>
         {rules.map((r) => <div key={r.id}>{ruleForm(r)}</div>)}
         <div className="mt-3 rounded bg-slate-50 px-2"><div className="pt-2 text-xs font-semibold">New rule</div>{ruleForm()}</div>
@@ -277,8 +275,8 @@ async function JsonConfigs({ kind }: { kind: "profile" | "template" }) {
     <Card title={kind === "profile" ? "Export profiles (CSV layouts)" : "Invoice templates (PDF layouts)"}>
       <p className="mb-2 text-xs text-slate-500">
         {kind === "profile"
-          ? "An export is recognised by its exact header row. The profile says which column holds each value, which timestamp decides the business day, and how the fleet group is found. To support a new system, copy an existing profile and adjust it."
-          : "Templates are tried in order on every PDF page. Labels and column headers must match the printed text. A new supplier layout gets a new template here, without a code change."}
+          ? "Recognised by its exact header row."
+          : "Tried in order on every PDF page."}
       </p>
       {rows.map((r) => <div key={r.code}>{form(r)}</div>)}
       <details className="mt-3"><summary className="cursor-pointer text-sm font-semibold">Add new</summary>{form()}</details>

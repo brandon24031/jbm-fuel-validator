@@ -32,7 +32,7 @@ export default async function NewInvoicePage({ searchParams }: { searchParams: P
   }
   return (
     <>
-      <PageHeader title="Enter an invoice" subtitle="Manually entered invoices always need a review before they are used in the comparison." />
+      <PageHeader title="Enter an invoice" subtitle="Needs a review before it is used." />
       <div className={pdfUrl ? "grid gap-5 xl:grid-cols-2" : ""}>
         <Card>
           <ManualInvoiceForm

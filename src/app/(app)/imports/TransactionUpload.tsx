@@ -52,9 +52,7 @@ export function TransactionUpload({ fleetGroups }: { fleetGroups: string[] }) {
         </div>
         <button className="btn" disabled={busy || files.length === 0} onClick={upload}>{busy ? "Importing…" : `Import ${files.length || ""} file${files.length === 1 ? "" : "s"}`}</button>
       </div>
-      <p className="mt-2 text-xs text-slate-500">
-        The type of export is recognised from its columns. Each file is checked completely before anything is saved; a file with any error is rejected as a whole. FMS/RPS transactions already imported (same export and transaction number) are skipped. A TMS export replaces the TMS fills already stored for the dates it covers, so a corrected TMS export can simply be imported again. The fleet group choice applies to FMS/RPS only.
-      </p>
+      <p className="mt-2 text-xs text-slate-500">A file with any error is not saved. A TMS file replaces the fills for its dates. Fleet group applies to FMS / RPS only.</p>
       {results.map((r, i) => (
         <div key={i} className={`mt-3 rounded-md border p-3 text-sm ${r.ok ? "border-green-300 bg-green-50" : "border-red-300 bg-red-50"}`}>
           <div className="font-semibold">{r.fileName}: {r.ok ? "imported" : "rejected, nothing saved"}</div>

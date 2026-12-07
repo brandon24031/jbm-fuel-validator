@@ -60,7 +60,7 @@ export function ManualInvoiceForm({ initial, suppliers, customers }: { initial: 
         </table>
       </div>
       <button type="button" className="btn btn-secondary btn-sm" onClick={() => setV((o) => ({ ...o, lines: [...o.lines, { ...emptyLine }] }))}>Add line</button>
-      <p className="text-xs text-slate-500">Type the figures exactly as printed. Totals are not calculated for you: the server checks them against quantity × price and flags any difference.</p>
+      <p className="text-xs text-slate-500">Type the figures as printed; totals are checked, not calculated.</p>
       {state?.error && <p className="text-sm text-red-700" role="alert">{state.error}</p>}
       <button className="btn" disabled={pending}>{pending ? "Saving…" : "Save for review"}</button>
     </form>
