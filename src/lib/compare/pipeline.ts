@@ -13,6 +13,7 @@ import { reconcile, type BatchResult, type MatchResult, type MatchStatus } from 
 import { resolveTransaction } from "@/lib/reconcile/resolve";
 import { categorize, UNCATEGORISED, UNCATEGORISED_NAME } from "@/lib/reconcile/categorize";
 import { isSubcontractor, regKey, type TmsRecord } from "@/lib/ingest/tms";
+import { CHECK_KINDS, findChecks, type Check, type CheckKind } from "./checks";
 import { GAP_STATUSES, LINK_STATUSES, MATCHED_STATUSES, matchTms, stationKey, type CompareSettings, type Link, type LinkStatus } from "./tmsMatch";
 
 /** What happened to a pump transaction at the invoice stage. */
@@ -137,7 +138,12 @@ export interface Comparison {
   invoiceResult: BatchResult;
   txInvoice: Map<string, TxInvoice>;
   groupByKey: Map<string, MatchResult>;
+  /** Fills that cannot be right as recorded (checks.ts), in time order */
+  checks: Check[];
+  /** TMS / pump record id -> the check it is part of */
+  checkOf: Map<string, Check>;
   summary: {
+    checks: Record<CheckKind, number>;
     tms: Tally;
     /** Of the TMS records: subcontractor diesel orders (fills and open orders) */
     tmsOrders: Tally;
@@ -220,6 +226,15 @@ export function compare(input: ComparisonInput): Comparison {
     for (const id of l.tmsIds) linkOfTms.set(id, l);
     for (const id of l.systemIds) linkOfTx.set(id, l);
   }
+
+  /* ---------------- Checks ---------------- */
+  const checks = findChecks({
+    period, tms: input.tms, transactions: input.transactions, links, stationSites, siteOf,
+    placesApartMinutes: input.compare.placesApartMinutes ?? 60, litreTolerance: input.compare.litreTolerance,
+  });
+  const checkOf = new Map<string, Check>();
+  for (const ch of checks) for (const id of [...ch.tmsIds, ...ch.systemIds]) if (!checkOf.has(id)) checkOf.set(id, ch);
+  const checkCounts = Object.fromEntries(CHECK_KINDS.map((k) => [k, checks.filter((x) => x.kind === k).length])) as Record<CheckKind, number>;
 
   const tmsIn = input.tms.filter((t) => inPeriod(t.date));
   const txIn = input.transactions.filter((t) => inPeriod(t.businessDate));
@@ -387,7 +402,10 @@ export function compare(input: ComparisonInput): Comparison {
     invoiceResult,
     txInvoice,
     groupByKey,
+    checks,
+    checkOf,
     summary: {
+      checks: checkCounts,
       tms: tmsTotal,
       tmsOrders,
       system: systemTotal,

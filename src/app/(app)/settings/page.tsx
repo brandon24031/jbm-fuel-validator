@@ -24,8 +24,9 @@ export default async function SettingsPage() {
         <form id="comparison" action={saveSettingsAction} className="grid max-w-4xl gap-4 md:grid-cols-3">
           <input type="hidden" name="_key" value="comparison" />
           <Field label="Litre tolerance (L)" help="TMS often rounds (400 vs 400.27)."><input name="litreTolerance" className="input w-full" defaultValue={cmp.litreTolerance} /></Field>
-          <Field label="Days apart" help="TMS date vs pump date, 0–3."><input name="dateWindowDays" type="number" min={0} max={3} className="input w-full" defaultValue={cmp.dateWindowDays} /></Field>
+          <Field label="Days apart" help="TMS date against pump date, 0 to 3."><input name="dateWindowDays" type="number" min={0} max={3} className="input w-full" defaultValue={cmp.dateWindowDays} /></Field>
           <Field label="Split fills: max records" help="1 = off."><input name="maxSplitParts" type="number" min={1} max={4} className="input w-full" defaultValue={cmp.maxSplitParts} /></Field>
+          <Field label="Checks: different places within (min)" help="Fills of one vehicle at different stations closer together than this are a check. 0 = off."><input name="placesApartMinutes" type="number" min={0} max={720} className="input w-full" defaultValue={cmp.placesApartMinutes} /></Field>
           <div className="md:col-span-3"><button className="btn">Save comparison settings</button></div>
         </form>
       </Card>

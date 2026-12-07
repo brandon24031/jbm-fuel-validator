@@ -26,6 +26,8 @@ export const SETTING_SCHEMAS = {
     dateWindowDays: z.coerce.number().int().min(0).max(3).default(1),
     /** Max pump transactions (or TMS fills) making up one split fill; 1 = no split matching. */
     maxSplitParts: z.coerce.number().int().min(1).max(4).default(3),
+    /** Fills of one vehicle at different places closer together than this are a check; 0 = off. */
+    placesApartMinutes: z.coerce.number().int().min(0).max(720).default(60),
   }),
   security: z.object({
     sessionHours: z.coerce.number().int().min(1).max(168).default(12),
@@ -85,5 +87,5 @@ export function toValidationSettings(v: SettingValue<"validation">): ValidationS
 }
 
 export function toCompareSettings(v: SettingValue<"comparison">): CompareSettings {
-  return { litreTolerance: new Decimal(v.litreTolerance), dateWindowDays: v.dateWindowDays, maxSplitParts: v.maxSplitParts };
+  return { litreTolerance: new Decimal(v.litreTolerance), dateWindowDays: v.dateWindowDays, maxSplitParts: v.maxSplitParts, placesApartMinutes: v.placesApartMinutes };
 }

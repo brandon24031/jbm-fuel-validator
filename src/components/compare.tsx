@@ -1,10 +1,8 @@
-import Link from "next/link";
-import type { ReactNode } from "react";
-import { Badge, fmtL } from "@/components/ui";
+import { Badge, fmtL, type Tone } from "@/components/ui";
 import { LINK_LABEL, type LinkStatus } from "@/lib/compare/tmsMatch";
 import { INVOICE_STAGE_LABEL, type InvoiceStage, type Tally } from "@/lib/compare/pipeline";
+import { CHECK_LABEL, type CheckKind } from "@/lib/compare/checks";
 
-type Tone = "green" | "amber" | "red" | "blue" | "gray";
 
 export const LINK_TONE: Record<LinkStatus, Tone> = {
   MATCHED: "green",
@@ -47,29 +45,17 @@ export function InvoiceBadge({ stage }: { stage: InvoiceStage }) {
   return <Badge tone={INVOICE_TONE[stage]}>{INVOICE_STAGE_LABEL[stage]}</Badge>;
 }
 
-const TILE_TONE: Record<Tone, string> = {
-  green: "border-l-green-600",
-  amber: "border-l-amber-500",
-  red: "border-l-red-600",
-  blue: "border-l-blue-600",
-  gray: "border-l-slate-400",
-};
-
-/** A count + litres tile; links to the matching detail list. Zero gaps render quietly. */
-export function Tile({ label, help, tone, count, litres, extra, href }: { label: string; help?: string; tone: Tone; count: number; litres?: Tally["litres"] | null; extra?: ReactNode; href?: string }) {
-  const quiet = count === 0;
-  const body = (
-    <div className={`card h-full border-l-4 px-3 py-2.5 ${quiet ? "border-l-slate-200 opacity-70" : TILE_TONE[tone]} ${href ? "hover:bg-slate-50" : ""}`} title={help}>
-      <div className="text-xs font-medium text-slate-600">{label}</div>
-      <div className="mt-0.5 flex items-baseline gap-2">
-        <span className={`num text-xl font-semibold ${!quiet && tone === "red" ? "text-red-700" : !quiet && tone === "amber" ? "text-amber-700" : ""}`}>{count.toLocaleString("en-ZA")}</span>
-        {litres != null && <span className="num text-sm text-slate-600">{fmtL(litres)} L</span>}
-      </div>
-      {extra && <div className="mt-0.5 text-xs text-slate-500">{extra}</div>}
-    </div>
-  );
-  return href ? <Link href={href} className="block">{body}</Link> : body;
+/** A check (checks.ts): amber, it needs a look; the headline says what. */
+export function CheckBadge({ kind }: { kind: CheckKind }) {
+  return <Badge tone="amber" title={CHECK_HELP[kind]}>{CHECK_LABEL[kind]}</Badge>;
 }
+
+export const CHECK_HELP: Record<CheckKind, string> = {
+  TMS_PLACES_APART: "The TMS has this vehicle filling at different places closer together in time than it can drive",
+  PUMP_PLACES_APART: "The pump records have this vehicle filling at different depots closer together in time than it can drive",
+  TMS_ENTERED_TWICE: "The same fill (station and litres) twice in the TMS minutes apart, and the pump does not have both",
+  ODOMETER_DOWN: "The odometer is lower than at the vehicle's previous fill",
+};
 
 /** Signed litres, coloured when not zero. */
 export function Diff({ v, dp = 2 }: { v: Tally["litres"] | null | undefined; dp?: number }) {

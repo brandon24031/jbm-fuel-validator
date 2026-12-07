@@ -50,7 +50,7 @@ export default async function ImportsPage() {
                     <td><Link className="underline" href={`/imports/${f.id}`}>{f.originalName}</Link></td>
                     <td>{f.profileCode === "TMS_ORDERS" ? "TMS orders" : f.kind === "TMS" ? "TMS" : f.profileCode}</td>
                     <td>{f.kind === "TMS" ? "—" : (f.fleetGroup ?? "per row")}</td>
-                    <td>{range.get(f.id) ?? (f.kind === "TMS" ? "replaced" : "—")}</td>
+                    <td className="tnum whitespace-nowrap">{range.get(f.id) ?? (f.kind === "TMS" ? "replaced" : "—")}</td>
                     <td className="num">{f.rowCount}</td>
                     <td className="num">{f.insertedCount}</td>
                     <td className="num">{f.duplicateCount}</td>

@@ -78,7 +78,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
                   return (
                     <tr key={i.id}>
                       <td><Link className="underline" href={`/invoices/${i.id}`}>{i.number}</Link>{i.isCopy && <> <Badge>copy</Badge></>}</td>
-                      <td>{i.date}</td>
+                      <td className="tnum whitespace-nowrap">{i.date}</td>
                       <td>{i.supplierName}</td>
                       <td>{i.reference}</td>
                       <td>{i.customerName}</td>

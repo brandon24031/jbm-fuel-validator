@@ -1,6 +1,8 @@
 import "server-only";
 import ExcelJS from "exceljs";
 import { GAP_STATUSES, LINK_LABEL, LINK_STATUSES, MATCHED_STATUSES, type Link } from "@/lib/compare/tmsMatch";
+import { CHECK_KINDS, CHECK_LABEL } from "@/lib/compare/checks";
+import { checkConclusion, checkHeadline, hm } from "@/lib/compare/checkText";
 import { INVOICE_GAP_STAGES, INVOICE_STAGES, INVOICE_STAGE_LABEL } from "@/lib/compare/pipeline";
 import type { LoadedComparison } from "../compare";
 import { header, LITRES, MONEY2, n } from "./excelFormat";
@@ -44,6 +46,9 @@ export async function buildCompareWorkbook(data: LoadedComparison): Promise<{ bu
   row("TMS subcontractor orders", [s.tmsOrders.count, n(s.tmsOrders.litres)]);
   for (const st of LINK_STATUSES) row(LINK_LABEL[st], [...tl(s.tmsByStatus[st]), ...tl(s.systemByStatus[st])], GAP_STATUSES.has(st) && s.linksByStatus[st] > 0);
   row("Total", [...tl(s.tms), ...tl(s.system)]).font = { bold: true };
+  ws.addRow([]);
+  head(["Checks (fills that cannot be right as recorded)", "Count"]);
+  for (const k of CHECK_KINDS) ws.addRow([CHECK_LABEL[k], s.checks[k]]);
   ws.addRow([`Matched at another station than the TMS shows: ${s.stationDiffers}`]);
   ws.addRow([]);
   head(["Step 2: FMS / RPS ↔ invoices", "FMS / RPS", "Litres"]);
@@ -82,6 +87,29 @@ export async function buildCompareWorkbook(data: LoadedComparison): Promise<{ bu
     });
     if (d.tmsGaps || d.invoiceGaps) fill(r, FILL.amber);
   }
+
+  /* ---------------- Checks: fills that cannot be right as recorded ---------------- */
+  const ck = wb.addWorksheet("Checks");
+  header(ck, [
+    { header: "Check", key: "kind", width: 26 }, { header: "Registration", key: "reg", width: 13 }, { header: "Date", key: "date", width: 11 },
+    { header: "From", key: "from", width: 7 }, { header: "To", key: "to", width: 7 }, { header: "What", key: "what", width: 48 },
+    { header: "TMS", key: "tms", width: 60 }, { header: "Pump", key: "pump", width: 60 },
+    { header: "TMS fills with no pump record", key: "un", width: 12 }, { header: "Their litres", key: "unl", width: 12, fmt: LITRES },
+    { header: "Finding", key: "finding", width: 60 },
+  ]);
+  for (const ch of c.checks) {
+    const tmsIds = ch.kind === "PUMP_PLACES_APART" ? ch.contextIds : ch.tmsIds;
+    const pumpIds = ch.kind === "PUMP_PLACES_APART" ? ch.systemIds : ch.contextIds;
+    const r = ck.addRow({
+      kind: CHECK_LABEL[ch.kind], reg: ch.registration, date: ch.date, from: hm(ch.from), to: hm(ch.to), what: checkHeadline(ch, c),
+      tms: tmsIds.map((id) => { const t = c.tmsById.get(id)!; return `${t.hasTime ? hm(t.dateTime) : t.date} ${t.station} ${t.litres.toFixed(2)} L`; }).join("; "),
+      pump: pumpIds.map((id) => { const t = c.txById.get(id)!; return `${hm(t.timestamp)} ${t.depot} ${t.litres.toFixed(2)} L`; }).join("; "),
+      un: ch.unsupported.count || null, unl: ch.unsupported.count ? n(ch.unsupported.litres) : null, finding: checkConclusion(ch),
+    });
+    r.alignment = { vertical: "top", wrapText: true };
+    if (ch.unsupported.count) fill(r, FILL.amber);
+  }
+  if (!c.checks.length) ck.addRow({ kind: "No checks in this period" });
 
   /* ---------------- Lines ---------------- */
   const lineCols = [
@@ -146,11 +174,11 @@ export async function buildCompareWorkbook(data: LoadedComparison): Promise<{ bu
     { header: "Registration", key: "reg", width: 13 }, { header: "Fleet # / vehicle", key: "fleet", width: 28 },
     { header: "TMS fills", key: "tf", width: 10 }, { header: "TMS litres", key: "tl", width: 13, fmt: LITRES },
     { header: "Pump txns", key: "sf", width: 10 }, { header: "Pump litres", key: "sl", width: 13, fmt: LITRES },
-    { header: "Pump − TMS", key: "diff", width: 13, fmt: LITRES }, { header: "Gaps", key: "gaps", width: 7 },
+    { header: "Pump − TMS", key: "diff", width: 13, fmt: LITRES }, { header: "Gaps", key: "gaps", width: 7 }, { header: "Checks", key: "checks", width: 8 },
     ...LINK_STATUSES.map((st) => ({ header: LINK_LABEL[st], key: st, width: 12 })),
   ]);
   for (const v of c.byVehicle) {
-    const r = vs.addRow({ reg: v.registration, fleet: v.fleetNumber || v.vehicle, tf: v.tms.count, tl: n(v.tms.litres), sf: v.system.count, sl: n(v.system.litres), diff: n(v.difference), gaps: v.gaps, ...Object.fromEntries(LINK_STATUSES.map((st) => [st, v.statuses[st] ?? null])) });
+    const r = vs.addRow({ reg: v.registration, fleet: v.fleetNumber || v.vehicle, tf: v.tms.count, tl: n(v.tms.litres), sf: v.system.count, sl: n(v.system.litres), diff: n(v.difference), gaps: v.gaps, checks: c.checks.filter((x) => x.regKey === v.regKey).length || null, ...Object.fromEntries(LINK_STATUSES.map((st) => [st, v.statuses[st] ?? null])) });
     if (v.gaps) fill(r, FILL.amber);
   }
 

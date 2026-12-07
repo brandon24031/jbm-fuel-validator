@@ -3,20 +3,20 @@ import { requireUser } from "@/lib/server/auth";
 import { readFlash } from "@/lib/server/action";
 import { logoutAction } from "@/app/actions/auth";
 import { Flash } from "@/components/Flash";
+import { NavLink } from "@/components/NavLink";
 import type { Permission } from "@/lib/permissions";
 import { prisma } from "@/lib/server/db";
 
 type NavItem = { href: string; label: string; perm: Permission };
-/** In the order of the work: bring the data in, compare, keep the set-up current. */
-const NAV: { section: string; items: NavItem[] }[] = [
+const NAV: { section: string | null; items: NavItem[] }[] = [
   {
-    section: "Data in",
+    section: null,
     items: [
-      { href: "/imports", label: "1. TMS, FMS & RPS exports", perm: "reports.view" },
-      { href: "/invoices", label: "2. Supplier invoices", perm: "reports.view" },
+      { href: "/", label: "Comparison", perm: "reports.view" },
+      { href: "/imports", label: "Imports", perm: "reports.view" },
+      { href: "/invoices", label: "Invoices", perm: "reports.view" },
     ],
   },
-  { section: "Compare", items: [{ href: "/", label: "3. Comparison", perm: "reports.view" }] },
   {
     section: "Set-up",
     items: [
@@ -33,41 +33,39 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const fl = await readFlash();
   const pending = user.permissions.has("invoices.review") ? await prisma.invoice.count({ where: { reviewStatus: "PENDING" } }) : 0;
   const newSites = user.permissions.has("reference.manage") ? await prisma.site.count({ where: { needsSetup: true } }) : 0;
-  const badge: Record<string, number> = { "/invoices": pending, "/reference": newSites };
+  const badge: Record<string, { n: number; title: string }> = { "/invoices": { n: pending, title: "Invoices to review" }, "/reference": { n: newSites, title: "New sites to set up" } };
   return (
-    <div className="flex min-h-screen">
-      <aside className="flex w-56 shrink-0 flex-col bg-brand text-white print:hidden">
-        <div className="px-4 py-4">
-          <div className="text-sm font-semibold">JBM Fuel Validator</div>
+    <div className="flex min-h-dvh">
+      <aside className="sticky top-0 flex h-dvh w-52 shrink-0 flex-col border-r border-slate-200 bg-white print:hidden">
+        <div className="flex items-center gap-2.5 px-4 pt-4 pb-5">
+          <span className="grid h-7 w-7 place-items-center rounded-md bg-brand text-[11px] font-bold tracking-tight text-white">JBM</span>
+          <span className="text-[13px] leading-tight font-semibold">Fuel Validator</span>
         </div>
-        <nav className="flex-1 space-y-0.5 px-2 text-sm">
+        <nav className="flex-1 space-y-4 overflow-y-auto px-2">
           {!user.mustChangePassword &&
             NAV.map((g) => ({ ...g, items: g.items.filter((n) => user.permissions.has(n.perm)) }))
               .filter((g) => g.items.length)
               .map((g) => (
-                <div key={g.section} className="pb-2">
-                  <div className="px-2 pt-2 pb-0.5 text-[11px] font-semibold tracking-wide uppercase opacity-60">{g.section}</div>
-                  {g.items.map((n) => (
-                    <Link key={n.href} href={n.href} className="flex items-center justify-between rounded px-2 py-1.5 hover:bg-white/10">
-                      {n.label}
-                      {(badge[n.href] ?? 0) > 0 && <span className="rounded bg-amber-400 px-1.5 text-xs font-semibold text-ink" title={n.href === "/reference" ? "New sites to complete" : undefined}>{badge[n.href]}</span>}
-                    </Link>
-                  ))}
+                <div key={g.section ?? "main"} className="space-y-0.5">
+                  {g.section && <div className="px-2.5 pb-1 text-[11px] font-medium text-slate-400">{g.section}</div>}
+                  {g.items.map((n) => <NavLink key={n.href} href={n.href} label={n.label} count={badge[n.href]?.n} countTitle={badge[n.href]?.title} />)}
                 </div>
               ))}
         </nav>
-        <div className="border-t border-white/15 px-4 py-3 text-xs">
-          <div className="font-medium">{user.displayName}</div>
-          <div className="opacity-70">{user.roleName}</div>
-          <div className="mt-2 flex gap-3">
-            <Link href="/account/password" className="underline opacity-80 hover:opacity-100">Password</Link>
-            <form action={logoutAction}><button className="underline opacity-80 hover:opacity-100">Sign out</button></form>
+        <div className="border-t border-slate-200 px-4 py-3 text-xs">
+          <div className="font-medium text-ink">{user.displayName}</div>
+          <div className="text-slate-500">{user.roleName}</div>
+          <div className="mt-2 flex gap-3 text-slate-500">
+            <Link href="/account/password" className="hover:text-ink">Password</Link>
+            <form action={logoutAction}><button className="hover:text-ink">Sign out</button></form>
           </div>
         </div>
       </aside>
-      <main className="min-w-0 flex-1 px-6 py-5">
-        {fl && <Flash type={fl.type} message={fl.message} />}
-        {children}
+      <main className="min-w-0 flex-1 px-7 py-6">
+        <div className="mx-auto max-w-[1600px]">
+          {fl && <Flash type={fl.type} message={fl.message} />}
+          {children}
+        </div>
       </main>
     </div>
   );

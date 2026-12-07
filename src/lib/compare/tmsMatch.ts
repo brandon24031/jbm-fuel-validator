@@ -67,6 +67,8 @@ export interface CompareSettings {
   dateWindowDays: number;
   /** Max records on one side making up a split fill (2..this). 1 disables split matching. */
   maxSplitParts: number;
+  /** Fills of one vehicle at different places closer together than this many minutes are a check (0 = off). */
+  placesApartMinutes?: number;
 }
 
 export interface Link {

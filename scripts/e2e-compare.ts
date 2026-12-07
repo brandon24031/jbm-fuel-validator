@@ -160,16 +160,23 @@ async function main() {
   check(!inv.some((x) => x.reviewStatus === "PENDING"), "no invoice left pending");
 
   /* ---------------- The comparison: pages ---------------- */
-  for (const v of ["overview", "lines", "invoices", "vehicles"]) {
+  for (const v of ["overview", "checks", "lines", "invoices", "vehicles", "vehicle&q=DFW514NC"]) {
     const r = await fetch(`${BASE}/?${NOV}&view=${v}`, { headers: { cookie: viewer } });
     const html = await r.text();
-    check(r.status === 200 && html.includes("Fuel comparison") && !html.includes("Self-check failed"), `viewer sees the ${v} view, self-checks pass`);
+    check(r.status === 200 && html.includes(">Comparison</h1>") && !html.includes("Self-check failed"), `viewer sees the ${v} view, self-checks pass`);
     if (v === "overview") {
-      check(html.includes("Deal Party PE") && html.includes("new site, set-up needed") && !html.includes("not mapped to a site"), "Deal Party PE is compared as a new site (nothing unmapped)");
+      check(html.includes("Deal Party PE") && html.includes(">new site<") && !html.includes(">no site<"), "Deal Party PE is compared as a new site (nothing unmapped)");
       check(html.includes("11 new sites to set up"), "the comparison says which new sites need completing");
       check(html.includes("Middelburg Truckstop"), "Middelburg on FMS (to 20/11) and RPS (from 20/11) both shown");
     }
   }
+  /* ---------------- Checks: fills that cannot be right as recorded ---------------- */
+  const ck = await (await fetch(`${BASE}/?${NOV}&view=checks`, { headers: { cookie: viewer } })).text();
+  check(ck.includes("4 TMS fills at 3 stations in 4 min") && ck.includes("3 TMS fills (637.00 L) have no pump record."), "checks: DFW514NC 1 Nov, 4 TMS fills at 3 stations in 4 minutes, 3 of them (637 L) not at the pump");
+  check(ck.includes("2 pump fills at 2 depots in 45 min") || ck.includes("3 pump fills at 2 depots in 75 min"), "checks: DFT329NC pumped at Middelburg, then Markman Ranger Road 45 minutes later");
+  const tl = await (await fetch(`${BASE}/?${NOV}&view=vehicle&q=DFW514NC&day=2026-11-01`, { headers: { cookie: viewer } })).text();
+  check(tl.includes("4 TMS fills at 3 stations in 4 min") && tl.includes("Markman Ranger Road") && tl.includes("444.00"), "vehicle timeline shows the check with the one pump fill (444 L, Markman Ranger Road)");
+
   const filtered = await fetch(`${BASE}/?${NOV}&view=lines&status=LITRES_DIFFER&q=DCK775NC`, { headers: { cookie: viewer } });
   check(filtered.status === 200 && (await filtered.text()).includes("DCK775NC"), "lines filter by result and registration");
 
@@ -187,6 +194,9 @@ async function main() {
   const vExp = await fetch(`${BASE}/api/compare/export?${NOV}`, { headers: { cookie: viewer } });
   check(vExp.status === 403, "viewer cannot export");
   const e1 = await exportSummary(validator);
+  const CHECKS_GOLDEN: Record<string, number> = { "TMS: stations minutes apart": 21, "Pump: depots minutes apart": 1, "TMS: same fill twice": 2, "TMS: odometer went down": 1 };
+  for (const [k, want] of Object.entries(CHECKS_GOLDEN)) check(e1.summary.get(k) === want, `Excel summary, ${k}: ${e1.summary.get(k)} (verified ${want})`);
+  check(e1.wb.getWorksheet("Checks")!.rowCount === 1 + 25, `Checks sheet has one row per check (${e1.wb.getWorksheet("Checks")!.rowCount - 1})`);
   check(e1.status === 200, "export Excel");
   check(["Summary", "Day by day", "Gaps", "All lines", "Invoice groups", "Vehicles", "TMS stations", "Fuel split", "FMS-RPS depots"].every((n) => e1.wb.getWorksheet(n)), `sheets: ${e1.wb.worksheets.map((w) => w.name).join(", ")}`);
   check(e1.summary.get("TMS fills") === 3631 && e1.summary.get("FMS / RPS transactions") === 3800, `November: ${e1.summary.get("TMS fills")} TMS fills, ${e1.summary.get("FMS / RPS transactions")} pump transactions`);
