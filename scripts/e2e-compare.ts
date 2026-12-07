@@ -259,7 +259,7 @@ async function main() {
   check(dpRow !== "", `Deal Party PE is in the depot sheet: ${dpRow.slice(0, 160)}`);
   const ref = await fetch(`${BASE}/reference?tab=sites`, { headers: { cookie: admin } });
   const refHtml = await ref.text();
-  check(ref.status === 200 && refHtml.includes("Fill in and Save, or merge into") && refHtml.includes("Same place as"), "Reference data → Sites shows the new sites with complete / merge");
+  check(ref.status === 200 && refHtml.includes(">New<") && refHtml.includes("or merge into") && refHtml.includes("Same place as"), "Reference data → Sites shows the new sites with complete / merge");
   const izusa = (await db.query(`SELECT id FROM "Site" WHERE name='Izusa Depo'`)).rows[0].id as string;
   const save = await formPost(admin, "/reference", "saveSiteAction", { id: izusa, name: "Izusa Depo", supplierId: "UNASSIGNED", invoiceReferenceTokens: "", invoiceDescriptionTokens: "", tmsStationNames: "Izusa Depo", active: "on" });
   check(save.flash?.type === "ok" && (await db.query(`SELECT "needsSetup" FROM "Site" WHERE id=$1`, [izusa])).rows[0].needsSetup === false, "saving a new site marks it as completed");

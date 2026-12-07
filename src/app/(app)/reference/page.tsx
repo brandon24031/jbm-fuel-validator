@@ -76,11 +76,13 @@ async function Sites() {
     <Card title="Sites">
       <p className="mb-2 text-xs text-slate-500">TMS station names: comma-separated, as in the TMS export.</p>
       {rows.map((s) => (
-        <div key={s.id} className={s.needsSetup ? "my-2 rounded border border-amber-300 bg-amber-50 px-2" : ""}>
+        <div key={s.id} className={s.needsSetup ? "my-2 rounded-md border border-slate-200 border-l-[3px] border-l-amber-500 px-3" : ""}>
           {s.needsSetup && (
             <div className="flex flex-wrap items-center gap-2 pt-2 text-xs">
               <Badge tone="amber">New</Badge>
-              <span>From {s.discoveredFrom ?? "an import"}. Fill in and Save, or merge into:</span>
+              <span className="text-slate-600">{`From ${s.discoveredFrom ?? "an import"}`}</span>
+              <span className="text-slate-400">·</span>
+              <span className="text-slate-600">or merge into</span>
               <form action={A.mergeSiteAction} className="flex items-center gap-1">
                 <input type="hidden" name="id" value={s.id} />
                 <select name="intoId" className="input py-0.5 text-xs" defaultValue="" required>

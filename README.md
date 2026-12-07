@@ -107,11 +107,29 @@ box) is a second kind of TMS record:
 Weekly exports can be imported in any order: per transaction and per order the latest export wins, an open order never
 undoes a stored fill, and a fill row without its order keeps the order details already stored.
 
+**Checks: fills that cannot be right as recorded** (`src/lib/compare/checks.ts`), whatever the comparison says:
+
+| Check | When |
+|---|---|
+| TMS: stations minutes apart | the TMS has the vehicle filling at different places closer together than *Different places within* (Settings → Comparison, default 60 min; 0 = off) |
+| Pump: depots minutes apart | the same on the FMS / RPS records |
+| TMS: same fill twice | same vehicle, station and litres twice within that time, and the pump does not have both |
+| TMS: odometer went down | a fill's odometer is lower than the vehicle's previous fill |
+
+Different places = stations / depots whose sites do not overlap (FMS "Middelburg Truckstop" and RPS "Middelburg" are one
+place); a blank station is unknown, never different. TMS fills without a time (office capture) and subcontractor order
+rows (their station is the one ordered for) are not used for the time checks. Each check lists what the other side has
+for the vehicle within 6 hours and which TMS fills have no pump record, e.g. DFW514NC on 1 Nov: 4 TMS fills at 3 stations
+in 4 minutes, one pump fill (444 L, Markman Ranger Road 06:35), so 3 TMS fills (637 L) have no pump record.
+The **vehicle timeline** (click a registration) shows a vehicle's TMS and pump records side by side, day by day, with
+its checks marked.
+
 **Step 2: FMS/RPS ↔ invoices** uses the validation engine below (groups per supplier × site × account × day × price
 against confirmed invoice lines); each pump transaction carries its group's result into Step 1's lines.
 
-Views: overview (flow, tiles per result, day by day, by TMS station, by depot), every line with filters (gaps by
-default), invoice groups, by vehicle. **Export Excel** gives the same as sheets (Summary, Day by day, Gaps, All lines,
+Views: overview (key figures, gaps per day, checks, the two step tables, fuel split, day by day, by TMS station, by
+depot), checks, every line with filters (gaps by default), invoice groups, vehicles, vehicle timeline. **Export Excel**
+gives the same as sheets (Summary, Day by day, Checks, Gaps, All lines,
 Invoice groups, Vehicles, TMS stations, Fuel split, Subcontractors, FMS-RPS depots). Self-checks: every record in the period is in exactly one
 line, totals tie, and the result is the same whatever order the rows arrive in (tests/compare.test.ts, including a
 golden run on the sample TMS export over the whole of November).
