@@ -46,11 +46,11 @@ export const LINK_LABEL: Record<LinkStatus, string> = {
   MATCHED_DATE: "Matched, date differs",
   MATCHED_SPLIT: "Matched, split fill",
   LITRES_DIFFER: "Litres differ",
-  NOT_IN_EXPORTS: "In TMS, not in FMS/RPS",
-  OTHER_STATION: "In TMS, station without FMS/RPS",
-  NOT_IN_TMS: "In FMS/RPS, not in TMS",
-  VEHICLE_NOT_IN_TMS: "Vehicle not in TMS",
-  ORDER_OPEN: "Subcontractor order, not filled",
+  NOT_IN_EXPORTS: "Missing in FMS/RPS",
+  NOT_IN_TMS: "Missing in TMS",
+  OTHER_STATION: "Station has no FMS/RPS export",
+  VEHICLE_NOT_IN_TMS: "Vehicle not tracked in TMS",
+  ORDER_OPEN: "Order not filled",
 };
 
 /** STATION_DIFFERS: TMS station is not the pump's site. REG_DIFFERS: order linked to a transaction for another

@@ -74,14 +74,20 @@ fills are corrected there), so a corrected export can simply be imported again.
 | Result | Meaning |
 |---|---|
 | Matched | same day, litres within the tolerance (default 1 L: the TMS often rounds, 400 against 400.27 pumped) |
-| Matched, date differs | litres within the tolerance, dates up to N days apart (default 1: office capture is often date-only or late) |
+| Matched, date differs | litres within the tolerance, dates up to N days apart (default 1) |
 | Matched, split fill | one fill = 2..3 records on the other side, totals within the tolerance |
 | Litres differ *(gap)* | same vehicle, same day, litres further apart than the tolerance |
-| In TMS, not in FMS/RPS *(gap)* | TMS fill at a station that is an FMS/RPS site, no pump record |
-| In FMS/RPS, not in TMS *(gap)* | pump record for a vehicle the TMS tracks, no TMS fill |
-| In TMS, other station | station that no site lists (e.g. Izusa Depo): no pump record expected |
-| Vehicle not in TMS | pump record for a vehicle that never appears in the TMS (equipment, bowsers) |
-| Subcontractor order, not filled | TMS diesel order with no fill recorded against it |
+| Missing in FMS/RPS *(gap)* | TMS fill at a station that is an FMS/RPS site, no pump record |
+| Missing in TMS *(gap)* | pump record for a vehicle the TMS tracks, no TMS fill |
+| Station has no FMS/RPS export | TMS fill at a station no FMS/RPS export covers (e.g. Izusa Depo): not compared |
+| Vehicle not tracked in TMS | pump record for a vehicle the TMS never records (equipment, bowsers): not compared |
+| Order not filled | subcontractor order with no fill: not compared |
+
+Only the days both the TMS and FMS/RPS have data for are compared: asking for 01/11–01/12 when the TMS ends on
+30/11 compares 01/11–30/11 and says so (otherwise every pump fill of 01/12 would look missing in TMS). The overview
+shows each step as one table in which every record of the period is in exactly one row, so the rows add up to the
+totals. At the invoice step a day outside the loaded invoices (first to last confirmed invoice date) is *No invoices
+loaded for the day*, never *Not invoiced*; invoiced − dispensed is shown for the invoiced groups only.
 
 The TMS station is not used to match (drivers sometimes pick the wrong one); a matched line whose station is not the
 pump's site is flagged. Which TMS station is which site: Reference data → Sites → *TMS station names*. Tolerance,
@@ -92,9 +98,9 @@ and Combined) against a diesel order in the TMS. The order export (`export.csv`,
 box) is a second kind of TMS record:
 - a filled order is linked to the pump record by the transaction the TMS recorded on it (`TXN-017165` = RPS 017165,
   `2323811` = FMS), never by vehicle or litres: Matched / Litres differ (registration differences flagged), or
-  *In TMS, not in FMS/RPS* when that transaction is not in the exports;
-- an order with no fill is *Subcontractor order, not filled* (not a gap);
-- a pump fill for a subcontractor's vehicle with no order is *In FMS/RPS, not in TMS*. Autoforce's own vehicles
+  *Missing in FMS/RPS* when that transaction is not in the exports;
+- an order with no fill is *Order not filled* (not a gap);
+- a pump fill for a subcontractor's vehicle with no order is *Missing in TMS*. Autoforce's own vehicles
   (subcontractor "AUTOFORCE") use orders only now and then, so their orders do not make the vehicle tracked;
 - in the fuel split a pump transaction linked to a subcontractor's order is **Subcontractors**, whatever account it was
   pumped on.

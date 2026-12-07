@@ -45,7 +45,6 @@ export function InvoiceUpload() {
         </div>
         <button className="btn" disabled={busy || files.length === 0} onClick={upload}>{busy ? "Reading…" : `Upload ${files.length || ""} file${files.length === 1 ? "" : "s"}`}</button>
       </div>
-      <p className="mt-2 text-xs text-slate-500">Invoices that pass every check are confirmed automatically (Settings); others wait for review.</p>
       {results.length > 0 && (
         <div className="mt-3 rounded-md border border-slate-200">
           <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-3 py-2 text-sm">

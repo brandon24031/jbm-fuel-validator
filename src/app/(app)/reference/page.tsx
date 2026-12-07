@@ -51,7 +51,7 @@ async function Suppliers() {
   );
   return (
     <Card title="Suppliers">
-      <p className="mb-2 text-xs text-slate-500">The invoice VAT number identifies the supplier. Decimals blank = as printed.</p>
+      <p className="mb-2 text-xs text-slate-500">Identified by the invoice VAT number. Decimals blank = as printed.</p>
       {rows.map((s) => <div key={s.id}>{form(s)}</div>)}
       <div className="mt-3 rounded bg-slate-50 px-2"><div className="pt-2 text-xs font-semibold">New supplier</div>{form()}</div>
     </Card>
@@ -74,7 +74,7 @@ async function Sites() {
   );
   return (
     <Card title="Sites">
-      <p className="mb-2 text-xs text-slate-500">New sites are created automatically from imports. TMS station names: as printed in the TMS export, comma-separated.</p>
+      <p className="mb-2 text-xs text-slate-500">TMS station names: comma-separated, as in the TMS export.</p>
       {rows.map((s) => (
         <div key={s.id} className={s.needsSetup ? "my-2 rounded border border-amber-300 bg-amber-50 px-2" : ""}>
           {s.needsSetup && (
@@ -113,7 +113,7 @@ async function Accounts() {
   );
   return (
     <Card title="Fleet accounts (how the supplier bills)">
-      <p className="mb-2 text-xs text-slate-500">The invoice customer name selects the account; the export fleet group must equal an account code.</p>
+      <p className="mb-2 text-xs text-slate-500">Chosen by the invoice customer name; fleet group = account code.</p>
       {rows.map((a) => <div key={a.id}>{form(a)}</div>)}
       <div className="mt-3 rounded bg-slate-50 px-2"><div className="pt-2 text-xs font-semibold">New account</div>{form()}</div>
     </Card>
@@ -148,8 +148,8 @@ async function Mappings() {
   return (
     <>
       {unmapped.length > 0 && (
-        <Card title={`Depots in imported data with no mapping (${unmapped.length})`}>
-          <p className="mb-2 text-xs text-slate-500">No mapping covers these; their fuel shows as not checked.</p>
+        <Card title={`Unmapped depots (${unmapped.length})`}>
+          <p className="mb-2 text-xs text-slate-500">Shown as not checked until mapped.</p>
           {unmapped.map((u) => (
             <div key={`${u.profileCode}|${u.depot}|${u.fleetGroup}`}>
               <div className="flex items-center gap-2 pt-2 text-xs">
@@ -161,7 +161,7 @@ async function Mappings() {
         </Card>
       )}
       <Card title="Depot mappings">
-        <p className="mb-2 text-xs text-slate-500">A fleet-group rule beats an any-group rule. Bill to “Fleet group” uses the transaction’s own fleet group.</p>
+        <p className="mb-2 text-xs text-slate-500">Fleet-group rules win over any-group rules.</p>
         {rows.map((r) => <div key={r.id}>{form(r)}</div>)}
         <div className="mt-3 rounded bg-slate-50 px-2"><div className="pt-2 text-xs font-semibold">New mapping</div>{form()}</div>
       </Card>
@@ -226,7 +226,7 @@ async function Split() {
   return (
     <>
       {uncategorised.length > 0 && (
-        <Card title={`Imported fuel no rule covers (${uncategorised.length})`}>
+        <Card title={`Uncategorised fuel (${uncategorised.length})`}>
           <table className="data">
             <thead><tr><th>Fleet group</th><th>Vehicle / unit</th><th className="num">Transactions</th><th className="num">Litres</th></tr></thead>
             <tbody>

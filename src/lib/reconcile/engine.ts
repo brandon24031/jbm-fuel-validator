@@ -299,7 +299,7 @@ export function reconcile(rawInput: ReconcileInput): BatchResult {
       exceptions.push({
         code: "DUPLICATE_INVOICE_CONFLICT",
         severity: "ERROR",
-        message: `Invoice ${group[0]!.number} exists in ${versions.size} different versions; none is counted until the superseded version is marked. Versions: ${inScopeVersions.map(describeVersion).join(" | ")}`,
+        message: `Invoice ${group[0]!.number} has ${versions.size} versions; none is counted until one is chosen. Versions: ${inScopeVersions.map(describeVersion).join(" | ")}`,
         invoiceId: inScopeVersions[0]!.id,
         invoiceLineIds: lineIds,
         holdsRecords: true,
@@ -342,11 +342,11 @@ export function reconcile(rawInput: ReconcileInput): BatchResult {
       exceptions.push({ code: "INVOICE_ARITHMETIC", severity: "ERROR", message: `Invoice ${inv.number}: ${issue.message}`, invoiceId: inv.id, holdsRecords: false });
     }
     if (inv.crossCheckStatus && inv.crossCheckStatus !== "AGREED" && inv.crossCheckStatus !== "SKIPPED") {
-      const what = inv.crossCheckStatus === "DISAGREED" ? "disagrees with the stored figures" : inv.crossCheckStatus === "FAILED" ? "could not be completed" : "has not finished yet";
+      const what = inv.crossCheckStatus === "DISAGREED" ? "disagrees" : inv.crossCheckStatus === "FAILED" ? "failed" : "not finished";
       exceptions.push({
         code: "INVOICE_NOT_CROSS_CHECKED",
         severity: "WARNING",
-        message: `Invoice ${inv.number}: the independent AI read of the PDF ${what}; the invoice was confirmed by a person`,
+        message: `Invoice ${inv.number}: AI check ${what}; confirmed by a person`,
         invoiceId: inv.id,
         holdsRecords: false,
       });
@@ -426,7 +426,7 @@ export function reconcile(rawInput: ReconcileInput): BatchResult {
       message:
         `No fuel category rule matches fleet group "${t.fleetGroup ?? ""}", vehicle "${t.vehicle}" ` +
         `(${txns.length} transaction${txns.length === 1 ? "" : "s"}, ${sum(txns.map((x) => x.litres)).toFixed(2)} L). ` +
-        `Add a category rule under Reference data > Fuel split, then re-run the batch.`,
+        `Add a rule under Reference data → Fuel split.`,
       transactionIds: txns.map((x) => x.id),
       holdsRecords: false,
     });
@@ -602,7 +602,7 @@ function addDiagnostics(
         if (withinTolerance(altLitres, m.invoiceQuantity, settings.litreTolerance) && !altLitres.eq(m.transactionLitres)) {
           m.diagnostics.push({
             code: "ALT_DATE_MATCH",
-            message: `The invoice quantity ${m.invoiceQuantity.toFixed(2)} L matches exactly when transactions are dated by the export's alternative date field (e.g. "Created At"). Check the date setting for this export profile.`,
+            message: `${m.invoiceQuantity.toFixed(2)} L matches when dated by the export's other date (Created At).`,
             transactionIds: alt.map((t) => t.id),
           });
         }
@@ -626,11 +626,11 @@ function addDiagnostics(
       for (const sol of res.solutions) {
         m.diagnostics.push({
           code: "EXTRA_TRANSACTIONS_EXPLAIN",
-          message: `The invoice is ${delta.toFixed(2)} L higher than the transactions. These transactions from another day/account/unmapped add up to exactly that: ${sol.map((id) => describe(txnById.get(id)!)).join("; ")}`,
+          message: `Invoice ${delta.toFixed(2)} L higher. These other transactions make up exactly that: ${sol.map((id) => describe(txnById.get(id)!)).join("; ")}`,
           transactionIds: sol,
         });
       }
-      if (res.truncated) m.diagnostics.push({ code: "SEARCH_TRUNCATED", message: "Too many candidate transactions to search every combination" });
+      if (res.truncated) m.diagnostics.push({ code: "SEARCH_TRUNCATED", message: "Too many transactions to check every combination" });
     } else if (delta.isNegative() && m.transactionIds.length && m.invoiceId) {
       // (For uninvoiced groups the "subset" would be the whole group, which explains nothing.)
       const res = findSubsets(
@@ -642,11 +642,11 @@ function addDiagnostics(
       for (const sol of res.solutions) {
         m.diagnostics.push({
           code: "MISSING_TRANSACTIONS_EXPLAIN",
-          message: `The invoice is ${delta.negated().toFixed(2)} L lower than the transactions. These transactions add up to exactly that difference and may not have been billed (or were billed on another day): ${sol.map((id) => describe(txnById.get(id)!)).join("; ")}`,
+          message: `Invoice ${delta.negated().toFixed(2)} L lower. Not billed (or billed another day): ${sol.map((id) => describe(txnById.get(id)!)).join("; ")}`,
           transactionIds: sol,
         });
       }
-      if (res.truncated) m.diagnostics.push({ code: "SEARCH_TRUNCATED", message: "Too many transactions in this group to search every combination" });
+      if (res.truncated) m.diagnostics.push({ code: "SEARCH_TRUNCATED", message: "Too many transactions to check every combination" });
     }
   }
 
@@ -656,7 +656,7 @@ function addDiagnostics(
       if (m === u || !m.litreVariance || !m.litreVariance.isPositive()) continue;
       if (m.supplierId !== u.supplierId || m.siteId !== u.siteId || Math.abs(dayDiff(m.businessDate, u.businessDate)) > settings.diagnosticDays) continue;
       if (withinTolerance(m.litreVariance, u.transactionLitres, settings.litreTolerance)) {
-        const msg = `${u.transactionLitres.toFixed(2)} L un-invoiced in group ${u.key} equals the over-billed quantity on invoice ${m.invoiceNumber} (group ${m.key}); probably billed under the other account/day.`;
+        const msg = `${u.transactionLitres.toFixed(2)} L not invoiced here equals the excess on invoice ${m.invoiceNumber} (${m.businessDate}): probably billed there.`;
         u.diagnostics.push({ code: "BILLED_UNDER_OTHER_GROUP", message: msg, relatedMatchKeys: [m.key] });
         m.diagnostics.push({ code: "BILLED_UNDER_OTHER_GROUP", message: msg, relatedMatchKeys: [u.key] });
       }
@@ -679,7 +679,7 @@ function addDiagnostics(
       for (const m of group) {
         m.diagnostics.push({
           code: "LINES_COMBINED_MATCH",
-          message: `Invoices/lines ${nums} together equal the ${litres.toFixed(2)} L of transactions for this site, account and day (split or duplicate billing?).`,
+          message: `${nums} together equal the ${litres.toFixed(2)} L dispensed (split or duplicate billing?).`,
           relatedMatchKeys: group.filter((x) => x !== m).map((x) => x.key),
         });
       }
@@ -784,7 +784,7 @@ export function checkIntegrity(args: {
     if (!sum(txns.map((t) => t!.litres)).eq(m.transactionLitres)) failures.push(`Match ${m.key}: litres do not recompute`);
     if (!sum(txns.map((t) => t!.amount)).eq(m.transactionAmountSum)) failures.push(`Match ${m.key}: amount sum does not recompute`);
     if (txns.some((t) => t!.businessDate !== m.businessDate)) failures.push(`Match ${m.key}: contains a transaction from another day`);
-    if (m.businessDate < period.from || m.businessDate > period.to) failures.push(`Match ${m.key}: outside the batch period`);
+    if (m.businessDate < period.from || m.businessDate > period.to) failures.push(`Match ${m.key}: outside the period`);
     if (m.invoiceQuantity && m.transactionUnitPrice && !m.litreVariance!.eq(m.invoiceQuantity.minus(m.transactionLitres))) {
       failures.push(`Match ${m.key}: litre variance does not recompute`);
     }

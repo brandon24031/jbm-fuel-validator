@@ -21,11 +21,12 @@ export interface ComparePeriod {
   to: string;
 }
 
-/** Period from the query string; default = the latest 7 days that have TMS or FMS/RPS data. */
+/** Period from the query string; default = the latest 7 days that both the TMS and FMS/RPS have data for. */
 export async function comparePeriod(q: { from?: string; to?: string }): Promise<ComparePeriod> {
   if (q.from && q.to && ISO.test(q.from) && ISO.test(q.to)) return q.from <= q.to ? { from: q.from, to: q.to } : { from: q.to, to: q.from };
-  const [t, s] = await Promise.all([prisma.tmsRecord.aggregate({ _max: { date: true } }), prisma.fuelTransaction.aggregate({ _max: { businessDate: true } })]);
-  const latest = [t._max.date, s._max.businessDate].filter((x): x is string => !!x).sort().at(-1) ?? new Date().toISOString().slice(0, 10);
+  const [t, s] = await Promise.all([prisma.tmsRecord.aggregate({ where: { kind: "FLEET" }, _max: { date: true } }), prisma.fuelTransaction.aggregate({ _max: { businessDate: true } })]);
+  const ends = [t._max.date, s._max.businessDate].filter((x): x is string => !!x).sort();
+  const latest = ends[0] ?? new Date().toISOString().slice(0, 10);
   const to = q.to && ISO.test(q.to) ? q.to : latest;
   const from = q.from && ISO.test(q.from) && q.from <= to ? q.from : shiftDate(to, -6);
   return { from, to };
@@ -33,6 +34,11 @@ export async function comparePeriod(q: { from?: string; to?: string }): Promise<
 
 export interface LoadedComparison {
   c: Comparison;
+  /** The period asked for; c.period is the part of it that both the TMS and FMS/RPS cover (what is compared). */
+  requested: ComparePeriod;
+  /** Why c.period is shorter than the requested period ("TMS ends 2026-11-30"); empty when it is not. */
+  shortenedBy: string[];
+  invoiceCoverage: { from: string; to: string } | null;
   pendingInvoices: number;
   coverage: { source: string; from: string | null; to: string | null }[];
   siteName: Map<string, string>;
@@ -42,8 +48,30 @@ export interface LoadedComparison {
 }
 
 /** Load everything for the period and compare. Cached per request (page + export share one run). */
-export const loadComparison = cache(async (from: string, to: string): Promise<LoadedComparison> => {
-  const [validation, comparison, reference] = await Promise.all([getSetting("validation"), getSetting("comparison"), loadReferenceData()]);
+export const loadComparison = cache(async (reqFrom: string, reqTo: string): Promise<LoadedComparison> => {
+  const [validation, comparison, reference, fleetCov, sysCov] = await Promise.all([
+    getSetting("validation"),
+    getSetting("comparison"),
+    loadReferenceData(),
+    prisma.tmsRecord.aggregate({ where: { kind: "FLEET" }, _min: { date: true }, _max: { date: true } }),
+    prisma.fuelTransaction.aggregate({ _min: { businessDate: true }, _max: { businessDate: true } }),
+  ]);
+  // Compare only the days both the TMS and FMS/RPS have data for: a day with data on one side only would make every
+  // record of that day a "gap" that is really just data not imported yet.
+  const shortenedBy: string[] = [];
+  let from = reqFrom;
+  let to = reqTo;
+  const sides = [
+    { name: "TMS", min: fleetCov._min.date, max: fleetCov._max.date },
+    { name: "FMS/RPS", min: sysCov._min.businessDate, max: sysCov._max.businessDate },
+  ];
+  for (const x of sides) {
+    if (!x.min || !x.max) continue;
+    if (x.max < reqFrom || x.min > reqTo) { shortenedBy.push(`no ${x.name} data in this period`); continue; }
+    if (x.min > from && x.min <= to) { from = x.min; shortenedBy.push(`${x.name} starts ${x.min}`); }
+    if (x.max < to && x.max >= from) { to = x.max; shortenedBy.push(`${x.name} ends ${x.max}`); }
+  }
+  if (from > to) { from = reqFrom; to = reqTo; shortenedBy.length = 0; }
   const cs = toCompareSettings(comparison);
   const vs = toValidationSettings(validation);
   // Records just outside the period can be the partner of a record inside it (date window, diagnostics).
@@ -80,10 +108,14 @@ export const loadComparison = cache(async (from: string, to: string): Promise<Lo
     // A TMS station is compared only once its site has an FMS/RPS export (a depot mapped to it); until then its
     // fills are "station has no FMS/RPS export", never gaps.
     tmsStations: sites.filter((s) => s._count.mappingRules > 0).map((s) => ({ siteId: s.id, names: s.tmsStationNames })),
+    invoiceCoverage: invCov._min.date && invCov._max.date ? { from: invCov._min.date, to: invCov._max.date } : null,
     tmsVehicles: new Set(vehicles.filter((v) => tracksVehicle({ kind: v.kind as TmsKind, order: { subcontractor: v.subcontractor ?? "" } })).map((v) => v.regKey)),
   });
   return {
     c,
+    requested: { from: reqFrom, to: reqTo },
+    shortenedBy,
+    invoiceCoverage: invCov._min.date && invCov._max.date ? { from: invCov._min.date, to: invCov._max.date } : null,
     pendingInvoices,
     coverage: [
       { source: "TMS", from: tmsCov.find((x) => x.kind === "FLEET")?._min.date ?? null, to: tmsCov.find((x) => x.kind === "FLEET")?._max.date ?? null },

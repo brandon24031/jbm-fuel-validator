@@ -60,7 +60,7 @@ export default async function UsersPage() {
           <div><label className="label">Email</label><input name="email" className="input" /></div>
           <div><label className="label">Role</label><select name="roleId" className="input">{roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></div>
           <button className="btn">Add user</button>
-          <p className="w-full text-xs text-slate-500">A temporary password is generated and shown once. The user must change it at first sign-in.</p>
+          <p className="w-full text-xs text-slate-500">Temporary password shown once; changed at first sign-in.</p>
         </form>
       </Card>
       <Card title="Roles">

@@ -1,7 +1,7 @@
 import "server-only";
 import ExcelJS from "exceljs";
 import { GAP_STATUSES, LINK_LABEL, LINK_STATUSES, MATCHED_STATUSES, type Link } from "@/lib/compare/tmsMatch";
-import { INVOICE_STAGES, INVOICE_STAGE_LABEL } from "@/lib/compare/pipeline";
+import { INVOICE_GAP_STAGES, INVOICE_STAGES, INVOICE_STAGE_LABEL } from "@/lib/compare/pipeline";
 import type { LoadedComparison } from "../compare";
 import { header, LITRES, MONEY2, n } from "./excelFormat";
 
@@ -20,65 +20,65 @@ export async function buildCompareWorkbook(data: LoadedComparison): Promise<{ bu
   wb.creator = "JBM Fuel Validator";
   wb.created = new Date();
 
-  /* ---------------- Summary ---------------- */
+  /* ---------------- Summary (the same two tables as the page; each column adds up to its total) ---------------- */
   const ws = wb.addWorksheet("Summary");
-  ws.columns = [{ width: 46 }, { width: 14 }, { width: 18 }, { width: 18 }];
+  ws.columns = [{ width: 40 }, { width: 12 }, { width: 16 }, { width: 12 }, { width: 16 }];
   ws.addRow([`Fuel comparison ${c.period.from} to ${c.period.to}`]).font = { bold: true, size: 14 };
-  ws.addRow(["TMS fills → FMS / RPS pump transactions → confirmed supplier invoices"]);
+  if (data.shortenedBy.length) ws.addRow([`Asked for ${data.requested.from} to ${data.requested.to}; compared ${c.period.from} to ${c.period.to} (${data.shortenedBy.join(", ")})`]);
   if (!c.integrity.ok) ws.addRow([`SELF-CHECK FAILED: ${c.integrity.failures.join(" ")}`]).font = { bold: true, color: { argb: "FFB42318" } };
-  if (data.pendingInvoices) ws.addRow([`${data.pendingInvoices} invoice(s) in the period are still pending review and are not included`]);
-  ws.addRow([`Data available: ${data.coverage.map((x) => `${x.source} ${x.from ?? "none"} to ${x.to ?? "none"}`).join("; ")}`]);
+  if (data.pendingInvoices) ws.addRow([`${data.pendingInvoices} invoice(s) in the period await review and are not included`]);
   ws.addRow([]);
   const head = (cells: string[]) => {
     const r = ws.addRow(cells);
     r.font = { bold: true };
   };
-  const line = (label: string, count: number | null, a: unknown, b?: unknown) => {
-    const r = ws.addRow([label, count, n(a as never), b === undefined ? null : n(b as never)]);
-    r.getCell(3).numFmt = LITRES;
-    r.getCell(4).numFmt = LITRES;
+  const row = (label: string, cells: (number | null)[], red = false) => {
+    const r = ws.addRow([label, ...cells]);
+    [3, 5].forEach((i) => (r.getCell(i).numFmt = LITRES));
+    if (red) r.getCell(1).font = { color: { argb: "FFB42318" }, bold: true };
     return r;
   };
-  head(["Totals", "Records", "Litres"]);
-  line("TMS fills", s.tms.count - s.tmsOrders.count, s.tms.litres.minus(s.tmsOrders.litres));
-  line("TMS subcontractor orders", s.tmsOrders.count, s.tmsOrders.litres);
-  line("FMS / RPS transactions", s.system.count, s.system.litres);
-  line("Invoiced (confirmed invoice lines)", c.invoiceResult.totals.invoiceLinesInScope, s.invoicedLitres);
+  const tl = (t: { count: number; litres: { toString(): string } }) => [t.count, n(t.litres as never)];
+  head(["Step 1: TMS ↔ FMS / RPS", "TMS", "Litres", "FMS / RPS", "Litres"]);
+  row("TMS fills", [s.tms.count - s.tmsOrders.count, n(s.tms.litres.minus(s.tmsOrders.litres))]);
+  row("TMS subcontractor orders", [s.tmsOrders.count, n(s.tmsOrders.litres)]);
+  for (const st of LINK_STATUSES) row(LINK_LABEL[st], [...tl(s.tmsByStatus[st]), ...tl(s.systemByStatus[st])], GAP_STATUSES.has(st) && s.linksByStatus[st] > 0);
+  row("Total", [...tl(s.tms), ...tl(s.system)]).font = { bold: true };
+  ws.addRow([`Matched at another station than the TMS shows: ${s.stationDiffers}`]);
   ws.addRow([]);
-  head(["Step 1: TMS ↔ FMS/RPS", "Lines", "TMS litres", "FMS/RPS litres"]);
-  for (const st of LINK_STATUSES) {
-    const r = line(LINK_LABEL[st], s.linksByStatus[st], s.tmsByStatus[st].litres, s.systemByStatus[st].litres);
-    if (GAP_STATUSES.has(st) && s.linksByStatus[st]) r.getCell(1).font = { color: { argb: "FFB42318" }, bold: true };
-  }
-  ws.addRow([`Matched lines where the TMS station differs from the pump's site: ${s.stationDiffers}`]);
-  ws.addRow([]);
-  head(["Step 2: FMS/RPS ↔ invoices", "Transactions", "Litres"]);
-  for (const st of INVOICE_STAGES) line(INVOICE_STAGE_LABEL[st], s.systemByInvoice[st].count, s.systemByInvoice[st].litres);
+  head(["Step 2: FMS / RPS ↔ invoices", "FMS / RPS", "Litres"]);
+  for (const st of INVOICE_STAGES) row(INVOICE_STAGE_LABEL[st], tl(s.systemByInvoice[st]), INVOICE_GAP_STAGES.has(st) && s.systemByInvoice[st].count > 0);
+  row("Total", tl(s.system)).font = { bold: true };
   ws.addRow([]);
   head(["Invoice groups (day / site / account)", "Groups"]);
-  for (const [k, v] of Object.entries(s.groupsByStatus)) ws.addRow([k.replaceAll("_", " "), v]);
-  const nl = ws.addRow(["Invoiced − dispensed (litres)", null, n(s.netLitreVariance)]);
-  nl.getCell(3).numFmt = LITRES;
-  const na = ws.addRow(["Invoiced − expected (amount excl. VAT)", null, n(s.netAmountVariance)]);
-  na.getCell(3).numFmt = MONEY2;
+  ws.addRow(["Matched", s.groups.matched]);
+  ws.addRow(["Invoiced, differs", s.groups.differ]);
+  ws.addRow(["Not invoiced", s.groups.notInvoiced]);
+  ws.addRow(["No invoices loaded for the day", s.groups.noInvoices]);
+  ws.addRow(["Invoice, no pump records", s.groups.invoiceOnly]);
+  ws.addRow([]);
+  if (s.invoiced.groups) {
+    head(["Invoiced groups only", "Groups", "Litres"]);
+    row("Invoiced", [s.invoiced.groups, n(s.invoiced.invoicedLitres)]);
+    row("Dispensed", [s.invoiced.groups, n(s.invoiced.dispensedLitres)]);
+    row("Invoiced − dispensed", [null, n(s.invoiced.invoicedLitres.minus(s.invoiced.dispensedLitres))]);
+    const am = ws.addRow(["Invoiced − expected amount (excl. VAT)", null, n(s.invoiced.amountVariance)]);
+    am.getCell(3).numFmt = MONEY2;
+  } else ws.addRow(["No confirmed invoices in this period."]);
 
   /* ---------------- Day by day ---------------- */
   const dd = wb.addWorksheet("Day by day");
   header(dd, [
     { header: "Date", key: "date", width: 12 },
     { header: "TMS fills", key: "tf", width: 10 }, { header: "TMS litres", key: "tl", width: 14, fmt: LITRES },
-    { header: "TMS litres at other stations", key: "to", width: 16, fmt: LITRES },
-    { header: "FMS/RPS txns", key: "sf", width: 12 }, { header: "FMS/RPS litres", key: "sl", width: 14, fmt: LITRES },
-    { header: "FMS/RPS litres, vehicles not in TMS", key: "sn", width: 18, fmt: LITRES },
-    { header: "TMS → FMS/RPS difference", key: "diff", width: 16, fmt: LITRES },
-    { header: "TMS gaps", key: "tg", width: 10 },
-    { header: "Litres in invoice groups", key: "gl", width: 16, fmt: LITRES }, { header: "Invoiced litres", key: "il", width: 14, fmt: LITRES },
-    { header: "Invoice − dispensed", key: "idiff", width: 16, fmt: LITRES }, { header: "Invoice gaps", key: "ig", width: 12 },
+    { header: "Pump txns", key: "sf", width: 11 }, { header: "Pump litres", key: "sl", width: 14, fmt: LITRES },
+    { header: "Gaps", key: "tg", width: 8 },
+    { header: "Invoiced litres", key: "il", width: 14, fmt: LITRES }, { header: "Invoice gaps", key: "ig", width: 12 },
   ]);
   for (const d of c.byDay) {
     const r = dd.addRow({
-      date: d.date, tf: d.tms.count, tl: n(d.tms.litres), to: n(d.tmsOtherStation.litres), sf: d.system.count, sl: n(d.system.litres), sn: n(d.systemVehicleNotInTms.litres),
-      diff: n(d.comparableDifference), tg: d.tmsGaps, gl: n(d.groupedLitres), il: n(d.invoicedLitres), idiff: n(d.invoicedLitres.minus(d.groupedLitres)), ig: d.invoiceGaps,
+      date: d.date, tf: d.tms.count, tl: n(d.tms.litres), sf: d.system.count, sl: n(d.system.litres), tg: d.tmsGaps,
+      il: d.invoiceCovered ? n(d.invoicedLitres) : "no invoices", ig: d.invoiceCovered ? d.invoiceGaps : null,
     });
     if (d.tmsGaps || d.invoiceGaps) fill(r, FILL.amber);
   }

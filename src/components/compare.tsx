@@ -22,20 +22,21 @@ export const INVOICE_TONE: Record<InvoiceStage, Tone> = {
   INVOICED: "green",
   INVOICE_DIFFERS: "red",
   NOT_INVOICED: "amber",
+  NO_INVOICES: "gray",
   EXCLUDED: "gray",
   NOT_CHECKED: "red",
 };
 
 export const LINK_HELP: Record<LinkStatus, string> = {
   MATCHED: "Same vehicle, same day, litres within the tolerance",
-  MATCHED_DATE: "Same vehicle and litres; the TMS date is a day or more away from the pump date",
-  MATCHED_SPLIT: "One fill on one side is two or more records on the other (totals within the tolerance)",
-  LITRES_DIFFER: "Same vehicle, same day, but the litres differ by more than the tolerance",
-  NOT_IN_EXPORTS: "TMS fill at an FMS/RPS station with no pump transaction",
-  OTHER_STATION: "TMS fill at a station FMS/RPS do not cover: no pump transaction is expected",
-  NOT_IN_TMS: "Pump transaction for a TMS vehicle with no TMS fill",
-  VEHICLE_NOT_IN_TMS: "Pump transaction for a vehicle the TMS does not track (equipment, bowsers)",
-  ORDER_OPEN: "Subcontractor diesel order in the TMS with no fill recorded",
+  MATCHED_DATE: "Same vehicle and litres, dates up to the allowed days apart",
+  MATCHED_SPLIT: "One fill on one side is 2 or more records on the other",
+  LITRES_DIFFER: "Same vehicle, same day, litres further apart than the tolerance",
+  NOT_IN_EXPORTS: "TMS fill at an FMS/RPS station, no pump transaction",
+  OTHER_STATION: "TMS fill at a station with no FMS/RPS export: nothing to compare with",
+  NOT_IN_TMS: "Pump transaction for a TMS vehicle, no TMS fill",
+  VEHICLE_NOT_IN_TMS: "Pump transaction for a vehicle the TMS does not track: nothing to compare with",
+  ORDER_OPEN: "Subcontractor order with no fill",
 };
 
 export function LinkBadge({ status }: { status: LinkStatus }) {

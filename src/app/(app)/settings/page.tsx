@@ -41,8 +41,8 @@ export default async function SettingsPage() {
           <Field label="Price differs from contract price">
             <select name="contractPriceMismatch" className="input w-full" defaultValue={v.contractPriceMismatch}><option value="WARNING">Warning</option><option value="ERROR">Error</option></select>
           </Field>
-          <Field label="Diagnostic search: days either side" help="0–7."><input name="diagnosticDays" type="number" min={0} max={7} className="input w-full" defaultValue={v.diagnosticDays} /></Field>
-          <Field label="Diagnostic search: max transactions combined" help="1 to 3."><input name="diagnosticMaxCombination" type="number" min={1} max={3} className="input w-full" defaultValue={v.diagnosticMaxCombination} /></Field>
+          <Field label="Diagnostic: days either side" help="0–7."><input name="diagnosticDays" type="number" min={0} max={7} className="input w-full" defaultValue={v.diagnosticDays} /></Field>
+          <Field label="Diagnostic: max transactions combined" help="1 to 3."><input name="diagnosticMaxCombination" type="number" min={1} max={3} className="input w-full" defaultValue={v.diagnosticMaxCombination} /></Field>
           <Field label="Invoices"><label className="flex items-center gap-2 text-sm"><input type="checkbox" name="autoConfirmTextInvoices" defaultChecked={v.autoConfirmTextInvoices} /> Auto-confirm invoices that pass every check</label></Field>
           <div className="md:col-span-3"><button className="btn">Save validation settings</button></div>
         </form>
@@ -75,7 +75,7 @@ export default async function SettingsPage() {
           </Field>
           <Field label="API key" help={ocr.apiKeyEncrypted ? "A key is stored (encrypted). Leave blank to keep it." : "No key stored."}><input name="apiKey" type="password" autoComplete="off" className="input w-full" /></Field>
           <Field label="Timeout (seconds)"><input name="timeoutSeconds" type="number" className="input w-full" defaultValue={ocr.timeoutSeconds} /></Field>
-          <div className="md:col-span-3"><label className="flex items-center gap-2 text-sm"><input type="checkbox" name="crossCheckEnabled" defaultChecked={ocr.crossCheckEnabled} /> AI cross-check of every invoice (it can hold an invoice back, never change a figure)</label></div>
+          <div className="md:col-span-3"><label className="flex items-center gap-2 text-sm"><input type="checkbox" name="crossCheckEnabled" defaultChecked={ocr.crossCheckEnabled} /> AI cross-check of every invoice (never changes figures)</label></div>
           <Field label="Cross-check model" help="Blank = same as above."><input name="crossCheckModel" className="input w-full" defaultValue={ocr.crossCheckModel} /></Field>
           {ocr.apiKeyEncrypted && <Field label="Remove key"><label className="flex items-center gap-2 text-sm"><input type="checkbox" name="_clearKey" /> Delete the stored key</label></Field>}
           <div className="md:col-span-3"><button className="btn">Save AI settings</button></div>

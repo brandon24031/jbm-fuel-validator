@@ -11,7 +11,7 @@ import { matchTms, stationKey, type CompareSettings, type LinkStatus, type TmsMa
 import { compare } from "@/lib/compare/pipeline";
 import { DEFAULT_SETTINGS, SEED_REFERENCE, SEED_TMS_STATIONS } from "@/lib/reference/seed";
 import type { FuelTransaction, Invoice } from "@/lib/domain/types";
-import { HAS_SAMPLE, loadSampleInvoices, loadSampleTransactions, SAMPLE } from "./helpers";
+import { HAS_SAMPLE, invoiceRange, loadSampleInvoices, loadSampleTransactions, SAMPLE } from "./helpers";
 
 const SETTINGS: CompareSettings = { litreTolerance: new Decimal(1), dateWindowDays: 1, maxSplitParts: 3 };
 
@@ -149,7 +149,7 @@ describe.skipIf(!HAS_TMS)("golden: sample TMS against the November exports and i
       validation: DEFAULT_SETTINGS,
       compare: SETTINGS,
       tmsStations: Object.entries(SEED_TMS_STATIONS).map(([siteId, names]) => ({ siteId, names })),
-      tmsVehicles: new Set(tmsRecords.map((x) => x.regKey)),
+      invoiceCoverage: invoiceRange(invoices), tmsVehicles: new Set(tmsRecords.map((x) => x.regKey)),
     });
 
   it("accounts for every record once, ties every total, and is order-independent", () => {
@@ -204,6 +204,25 @@ describe.skipIf(!HAS_TMS)("golden: sample TMS against the November exports and i
       ["COMBINED", 356, "145805.11", "4393466.25"],
       ["OWN_FLEET", 426, "91517.08", "2809903.90"],
     ]);
+  });
+
+  it("a day with no invoices loaded is 'no invoices', never a gap; invoiced vs dispensed covers invoiced groups only", () => {
+    const c = runAll(tmsRecords, txns, { from: "2026-11-01", to: "2026-11-30" });
+    const cov = invoiceRange(invoices)!;
+    for (const t of txns.filter((x) => x.businessDate >= "2026-11-01" && x.businessDate <= "2026-11-30")) {
+      const st = c.txInvoice.get(t.id)?.stage;
+      if (st === "NO_INVOICES") expect(t.businessDate < cov.from || t.businessDate > cov.to).toBe(true);
+      if (st === "NOT_INVOICED") expect(t.businessDate >= cov.from && t.businessDate <= cov.to).toBe(true);
+    }
+    const g = c.summary.groups;
+    expect(g.matched + g.differ + g.notInvoiced + g.noInvoices + g.invoiceOnly).toBe(c.invoiceResult.matches.length);
+    expect(g.noInvoices).toBeGreaterThan(0);
+    expect(c.byDay.filter((d) => !d.invoiceCovered).every((d) => d.invoiceGaps === 0)).toBe(true);
+    // 36 groups have an invoice line (31 match, 5 litres differ); their litre differences add up to invoiced − dispensed.
+    const inv = c.summary.invoiced;
+    expect(inv.groups).toBe(36);
+    const withInv = c.invoiceResult.matches.filter((m) => m.invoiceQuantity !== null);
+    expect(inv.invoicedLitres.minus(inv.dispensedLitres).eq(sum(withInv.map((m) => m.litreVariance!)))).toBe(true);
   });
 
   it("carries the invoice result through to each pump transaction", () => {

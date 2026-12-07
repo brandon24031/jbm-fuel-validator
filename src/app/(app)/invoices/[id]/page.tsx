@@ -81,7 +81,7 @@ export default async function InvoiceDetail({ params }: { params: Promise<{ id: 
             {inv.crossCheckStatus === "SKIPPED" && <p className="text-sm text-slate-600">Not cross-checked.</p>}
             {inv.crossCheckStatus === "DISAGREED" && (
               <>
-                <p className="mb-2 text-sm text-red-800">The AI read these fields differently. Check the PDF; confirming needs a note.</p>
+                <p className="mb-2 text-sm text-red-800">AI read these fields differently. Confirming needs a note.</p>
                 <table className="data">
                   <thead><tr><th>Field</th><th>Stored (used in the comparison)</th><th>AI read</th></tr></thead>
                   <tbody>{(cc?.differences ?? []).map((d, i) => <tr key={i}><td>{d.field}</td><td className="font-medium">{d.stored}</td><td className="text-red-800">{d.ai}</td></tr>)}</tbody>
@@ -125,7 +125,7 @@ export default async function InvoiceDetail({ params }: { params: Promise<{ id: 
               <form action={reviewInvoiceAction} className="space-y-3">
                 <input type="hidden" name="id" value={inv.id} />
                 <div>
-                  <label className="label">Note (required to reject, to replace other versions, or to accept an invoice that fails a check or that the AI read did not agree with)</label>
+                  <label className="label">Note (required to reject, replace or override)</label>
                   <textarea name="note" className="input w-full" rows={2} />
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -133,7 +133,7 @@ export default async function InvoiceDetail({ params }: { params: Promise<{ id: 
                   {activeOthers.length > 0 && <button name="action" value="SUPERSEDE_OTHERS" className="btn">This version replaces the others</button>}
                   <button name="action" value="REJECT" className="btn btn-danger">Reject</button>
                 </div>
-                {activeOthers.length > 0 && <p className="text-xs text-amber-800"><Badge tone="amber">Version conflict</Badge> Issued more than once with different contents; none is used until one replaces the others.</p>}
+                {activeOthers.length > 0 && <p className="text-xs text-amber-800"><Badge tone="amber">Version conflict</Badge> Issued more than once with different contents: choose the version to use.</p>}
               </form>
             ) : <p className="text-sm text-slate-500">{inv.reviewStatus === "PENDING" ? "Waiting for a reviewer." : "No further review actions."}</p>}
           </Card>

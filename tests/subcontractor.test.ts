@@ -12,7 +12,7 @@ import { matchTms, type CompareSettings } from "@/lib/compare/tmsMatch";
 import { compare } from "@/lib/compare/pipeline";
 import { DEFAULT_SETTINGS, SEED_REFERENCE, SEED_TMS_STATIONS } from "@/lib/reference/seed";
 import type { FuelTransaction } from "@/lib/domain/types";
-import { HAS_SAMPLE, loadSampleInvoices, loadSampleOrders, loadSampleTransactions, ORDERS_DIR, SAMPLE } from "./helpers";
+import { HAS_SAMPLE, invoiceRange, loadSampleInvoices, loadSampleOrders, loadSampleTransactions, ORDERS_DIR, SAMPLE } from "./helpers";
 
 const SETTINGS: CompareSettings = { litreTolerance: new Decimal(1), dateWindowDays: 1, maxSplitParts: 3 };
 const HEAD = `"Order #","Subcontractor","Client","Pickup Location","Dropoff Location","POD Number","Diesel Order #","Fleet Registration","Litres","Created Time","Status","Depot","Transaction ID","TMS Order #","Fleet Registration","Litres","Odometer","Depot","Pump","Rand/Litre","Rand Total","Transaction Time"`;
@@ -161,7 +161,7 @@ describe("fuel split", () => {
   it("a pump transaction linked to a subcontractor's order is Subcontractors, whatever account it was pumped on", () => {
     const tms = [order("A1", "2026-11-10", "100", "TXN-1"), order("OWN1", "2026-11-10", "80", "TXN-2", "AUTOFORCE")];
     const tx = [pump("A1", "2026-11-10", "100", "1"), pump("OWN1", "2026-11-10", "80", "2", "RPS", "COMBINED", "AUTOFORCE")];
-    const c = compare({ period: { from: "2026-11-10", to: "2026-11-12" }, tms, transactions: tx, invoices: [], reference: SEED_REFERENCE, validation: DEFAULT_SETTINGS, compare: SETTINGS, tmsStations: [], tmsVehicles: new Set() });
+    const c = compare({ period: { from: "2026-11-10", to: "2026-11-12" }, tms, transactions: tx, invoices: [], reference: SEED_REFERENCE, validation: DEFAULT_SETTINGS, compare: SETTINGS, tmsStations: [], invoiceCoverage: null, tmsVehicles: new Set() });
     expect(c.fuelSplit.filter((r) => r.count).map((r) => [r.categoryId, r.count])).toEqual([["SUBCONTRACTORS", 1], ["OWN_FLEET", 1]]);
     expect(isSubcontractor(tms[1]!.order)).toBe(false);
     expect(c.integrity.ok).toBe(true);
@@ -187,9 +187,10 @@ describe.skipIf(!HAS_ORDERS)("golden: sample order exports with the TMS and the 
     const tmsDir = join(SAMPLE, "TMS");
     const fleetTms = importTmsCsv(readFileSync(join(tmsDir, readdirSync(tmsDir).filter((x) => x.endsWith(".csv")).sort().at(-1)!), "utf8"), "tms.csv").records;
     const all = [...fleetTms, ...orders];
+    const invoices = await loadSampleInvoices();
     const input = {
-      period: { from: "2026-11-01", to: "2026-11-30" }, tms: all, transactions: loadSampleTransactions(), invoices: await loadSampleInvoices(), reference: SEED_REFERENCE,
-      validation: DEFAULT_SETTINGS, compare: SETTINGS, tmsStations: Object.entries(SEED_TMS_STATIONS).map(([siteId, names]) => ({ siteId, names })), tmsVehicles: new Set(all.filter(tracksVehicle).map((t) => t.regKey)),
+      period: { from: "2026-11-01", to: "2026-11-30" }, tms: all, transactions: loadSampleTransactions(), invoices, reference: SEED_REFERENCE,
+      validation: DEFAULT_SETTINGS, compare: SETTINGS, tmsStations: Object.entries(SEED_TMS_STATIONS).map(([siteId, names]) => ({ siteId, names })), invoiceCoverage: invoiceRange(invoices), tmsVehicles: new Set(all.filter(tracksVehicle).map((t) => t.regKey)),
     };
     const c = compare(input);
     expect(c.integrity).toEqual({ ok: true, failures: [] });

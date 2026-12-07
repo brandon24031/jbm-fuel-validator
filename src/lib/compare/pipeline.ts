@@ -16,15 +16,18 @@ import { isSubcontractor, regKey, type TmsRecord } from "@/lib/ingest/tms";
 import { GAP_STATUSES, LINK_STATUSES, MATCHED_STATUSES, matchTms, stationKey, type CompareSettings, type Link, type LinkStatus } from "./tmsMatch";
 
 /** What happened to a pump transaction at the invoice stage. */
-export type InvoiceStage = "INVOICED" | "INVOICE_DIFFERS" | "NOT_INVOICED" | "EXCLUDED" | "NOT_CHECKED";
-export const INVOICE_STAGES: InvoiceStage[] = ["INVOICED", "INVOICE_DIFFERS", "NOT_INVOICED", "EXCLUDED", "NOT_CHECKED"];
+export type InvoiceStage = "INVOICED" | "INVOICE_DIFFERS" | "NOT_INVOICED" | "NO_INVOICES" | "EXCLUDED" | "NOT_CHECKED";
+export const INVOICE_STAGES: InvoiceStage[] = ["INVOICED", "INVOICE_DIFFERS", "NOT_INVOICED", "NO_INVOICES", "EXCLUDED", "NOT_CHECKED"];
 export const INVOICE_STAGE_LABEL: Record<InvoiceStage, string> = {
   INVOICED: "Invoiced, matches",
   INVOICE_DIFFERS: "Invoiced, differs",
   NOT_INVOICED: "Not invoiced",
+  NO_INVOICES: "No invoices loaded for the day",
   EXCLUDED: "Excluded (depot rule)",
-  NOT_CHECKED: "Not checked (unmapped)",
+  NOT_CHECKED: "Not checked (no site)",
 };
+/** Invoice stages that are gaps to explain. */
+export const INVOICE_GAP_STAGES = new Set<InvoiceStage>(["INVOICE_DIFFERS", "NOT_INVOICED", "NOT_CHECKED"]);
 
 export interface TxInvoice {
   stage: InvoiceStage;
@@ -45,6 +48,9 @@ export interface ComparisonInput {
   /** siteId -> TMS station names that are that site */
   tmsStations: { siteId: string; names: string[] }[];
   tmsVehicles: Set<string>;
+  /** First and last date of the confirmed invoices loaded (all of them, not only this period); null = none.
+   * A day outside it has no invoices loaded at all: its pump transactions are "no invoices loaded", not gaps. */
+  invoiceCoverage: { from: IsoDate; to: IsoDate } | null;
 }
 
 export interface Tally {
@@ -60,15 +66,11 @@ const add = (t: Tally, litres: Decimal, n = 1) => {
 export interface DayRow {
   date: IsoDate;
   tms: Tally;
-  tmsOtherStation: Tally;
   system: Tally;
-  systemVehicleNotInTms: Tally;
-  /** (FMS/RPS without vehicles the TMS does not track) - (TMS without other stations) */
-  comparableDifference: Decimal;
   invoicedLitres: Decimal;
-  /** Litres in invoice groups (mapped, in scope) */
-  groupedLitres: Decimal;
   tmsGaps: number;
+  /** False when no invoices are loaded for the day (invoice columns do not apply) */
+  invoiceCovered: boolean;
   invoiceGaps: number;
 }
 
@@ -146,10 +148,10 @@ export interface Comparison {
     stationDiffers: number;
     systemByInvoice: Record<InvoiceStage, Tally>;
     groupsByStatus: Record<MatchStatus, number>;
-    invoicedLitres: Decimal;
-    groupedLitres: Decimal;
-    netLitreVariance: Decimal;
-    netAmountVariance: Decimal;
+    /** Invoice groups by what they mean here (UNINVOICED split by whether invoices are loaded for the day) */
+    groups: { matched: number; differ: number; notInvoiced: number; noInvoices: number; invoiceOnly: number; gaps: number };
+    /** Groups that have an invoice line: what was invoiced against what was dispensed in exactly those groups */
+    invoiced: { invoices: number; groups: number; invoicedLitres: Decimal; dispensedLitres: Decimal; amountVariance: Decimal };
   };
   byDay: DayRow[];
   byVehicle: VehicleRow[];
@@ -181,9 +183,12 @@ export function compare(input: ComparisonInput): Comparison {
   const invoiceResult = reconcile({ period, transactions: input.transactions, invoices: input.invoices, reference: input.reference, settings: input.validation });
   const txInvoice = new Map<string, TxInvoice>();
   const groupByKey = new Map<string, MatchResult>();
+  const cov = input.invoiceCoverage;
+  const invoiceCovered = (d: IsoDate) => !!cov && d >= cov.from && d <= cov.to;
   for (const m of invoiceResult.matches) {
     groupByKey.set(m.key, m);
-    const stage: InvoiceStage = m.status === "MATCHED" ? "INVOICED" : m.status === "UNINVOICED" ? "NOT_INVOICED" : "INVOICE_DIFFERS";
+    const stage: InvoiceStage =
+      m.status === "MATCHED" ? "INVOICED" : m.status === "UNINVOICED" ? (invoiceCovered(m.businessDate) ? "NOT_INVOICED" : "NO_INVOICES") : "INVOICE_DIFFERS";
     for (const id of m.transactionIds) txInvoice.set(id, { stage, matchKey: m.key, invoiceNumber: m.invoiceNumber, note: m.status === "MATCHED" || m.status === "UNINVOICED" ? null : m.issues.join(", ") });
   }
   for (const e of invoiceResult.excluded) txInvoice.set(e.transactionId, { stage: "EXCLUDED", matchKey: null, invoiceNumber: null, note: e.reason });
@@ -240,30 +245,44 @@ export function compare(input: ComparisonInput): Comparison {
   }
   const groupsByStatus = { MATCHED: 0, PRICE_VARIANCE: 0, QTY_VARIANCE: 0, AMOUNT_VARIANCE: 0, UNINVOICED: 0, NO_TRANSACTIONS: 0 } as Record<MatchStatus, number>;
   for (const m of invoiceResult.matches) groupsByStatus[m.status]++;
+  const noInvoices = invoiceResult.matches.filter((m) => m.status === "UNINVOICED" && !invoiceCovered(m.businessDate)).length;
+  const groups = {
+    matched: groupsByStatus.MATCHED,
+    differ: groupsByStatus.QTY_VARIANCE + groupsByStatus.PRICE_VARIANCE + groupsByStatus.AMOUNT_VARIANCE,
+    notInvoiced: groupsByStatus.UNINVOICED - noInvoices,
+    noInvoices,
+    invoiceOnly: groupsByStatus.NO_TRANSACTIONS,
+    gaps: 0,
+  };
+  groups.gaps = groups.differ + groups.notInvoiced + groups.invoiceOnly;
+  const withInvoice = invoiceResult.matches.filter((m) => m.invoiceQuantity !== null);
+  const invoiced = {
+    invoices: new Set(withInvoice.map((m) => m.invoiceId)).size,
+    groups: withInvoice.length,
+    invoicedLitres: sum(withInvoice.map((m) => m.invoiceQuantity!)),
+    dispensedLitres: sum(withInvoice.map((m) => m.transactionLitres)),
+    amountVariance: sum(withInvoice.map((m) => m.amountVariance ?? ZERO)),
+  };
 
   /* ---------------- By day ---------------- */
   const days = new Map<IsoDate, DayRow>(
-    datesBetween(period.from, period.to).map((d) => [d, { date: d, tms: tally(), tmsOtherStation: tally(), system: tally(), systemVehicleNotInTms: tally(), comparableDifference: ZERO, invoicedLitres: ZERO, groupedLitres: ZERO, tmsGaps: 0, invoiceGaps: 0 }]),
+    datesBetween(period.from, period.to).map((d) => [d, { date: d, tms: tally(), system: tally(), invoicedLitres: ZERO, tmsGaps: 0, invoiceCovered: invoiceCovered(d), invoiceGaps: 0 }]),
   );
   for (const t of tmsIn) {
     const d = days.get(t.date)!;
     add(d.tms, t.litres);
-    if (linkOfTms.get(t.id)!.status === "OTHER_STATION") add(d.tmsOtherStation, t.litres);
   }
   for (const t of txIn) {
     const d = days.get(t.businessDate)!;
     add(d.system, t.litres);
-    if (linkOfTx.get(t.id)!.status === "VEHICLE_NOT_IN_TMS") add(d.systemVehicleNotInTms, t.litres);
   }
   for (const l of links) if (GAP_STATUSES.has(l.status)) days.get(l.date)!.tmsGaps++;
   for (const m of invoiceResult.matches) {
     const d = days.get(m.businessDate);
     if (!d) continue;
     d.invoicedLitres = d.invoicedLitres.plus(m.invoiceQuantity ?? ZERO);
-    d.groupedLitres = d.groupedLitres.plus(m.transactionLitres);
-    if (m.status !== "MATCHED") d.invoiceGaps++;
+    if (m.status !== "MATCHED" && d.invoiceCovered) d.invoiceGaps++;
   }
-  for (const d of days.values()) d.comparableDifference = d.system.litres.minus(d.systemVehicleNotInTms.litres).minus(d.tms.litres.minus(d.tmsOtherStation.litres));
 
   /* ---------------- By vehicle ---------------- */
   const vehicles = new Map<string, VehicleRow>();
@@ -378,10 +397,8 @@ export function compare(input: ComparisonInput): Comparison {
       stationDiffers: links.filter((l) => l.flags.includes("STATION_DIFFERS")).length,
       systemByInvoice,
       groupsByStatus,
-      invoicedLitres: invoiceResult.totals.invoicedQuantity,
-      groupedLitres: invoiceResult.totals.transactionLitres,
-      netLitreVariance: invoiceResult.totals.netLitreVariance,
-      netAmountVariance: invoiceResult.totals.netAmountVariance,
+      groups,
+      invoiced,
     },
     byDay: [...days.values()],
     byVehicle,

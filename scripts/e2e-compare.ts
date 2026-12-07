@@ -66,10 +66,10 @@ const GOLDEN: Record<string, number> = {
   "Matched, date differs": 77,
   "Matched, split fill": 56,
   "Litres differ": 88,
-  "In TMS, not in FMS/RPS": 38,
-  "In TMS, station without FMS/RPS": 895,
-  "In FMS/RPS, not in TMS": 551,
-  "Vehicle not in TMS": 495,
+  "Missing in FMS/RPS": 38,
+  "Station has no FMS/RPS export": 895,
+  "Missing in TMS": 551,
+  "Vehicle not tracked in TMS": 495,
 };
 
 async function exportSummary(cookie: string, query = NOV) {
@@ -81,6 +81,15 @@ async function exportSummary(cookie: string, query = NOV) {
     const k = row.getCell(1).value;
     const v = row.getCell(2).value;
     if (typeof k === "string" && typeof v === "number" && !summary.has(k)) summary.set(k, v);
+    if (k === "Total" && !summary.has("FMS / RPS transactions")) summary.set("FMS / RPS transactions", row.getCell(4).value as number);
+  });
+  // Lines per result, counted from the All lines sheet (the Summary counts records, the lines view counts lines).
+  const seen = new Set<string>();
+  wb.getWorksheet("All lines")?.eachRow((row, i) => {
+    const k = row.getCell(1).value;
+    if (i === 1 || typeof k !== "string") return;
+    if (!seen.has(k)) { seen.add(k); summary.set(k, 0); }
+    summary.set(k, summary.get(k)! + 1);
   });
   return { status: r.status, wb, summary };
 }
@@ -191,6 +200,14 @@ async function main() {
   });
   check(markman18 === "QTY VARIANCE -300", `Markman Subcontractors 18/11 (INV0036970) billed 300 L short: ${markman18}`);
 
+  /* ---------------- A period past the end of the TMS data: only the days both sides cover are compared ---------------- */
+  const past = await fetch(`${BASE}/?from=2026-11-01&to=2026-12-01`, { headers: { cookie: viewer } });
+  const pastHtml = await past.text();
+  check(pastHtml.includes("Compared 2026-11-01 to 2026-11-30 (TMS ends 2026-11-30)"), "asking for 01/11–01/12 compares 01/11–30/11 and says why (TMS ends 30/11)");
+  const ePast = await exportSummary(validator, "from=2026-11-01&to=2026-12-01");
+  check(Object.entries(GOLDEN).every(([k, v]) => ePast.summary.get(k) === v), "…so 1 December pump fills are not reported as missing in TMS (figures equal November's)");
+  check(pastHtml.includes("No invoices loaded for the day"), "days with no invoices loaded are not called uninvoiced");
+
   /* ---------------- A corrected TMS export replaces the fills for its dates ---------------- */
   const text = new TextDecoder().decode(tmsBytes).replace(/^﻿/, "");
   const all = text.split(/\r?\n/).filter((l) => l.trim());
@@ -259,11 +276,11 @@ async function main() {
   const again = await upload(validator, "/api/imports/transactions", ordFiles[0]!, new Uint8Array(readFileSync(join(ordDir, ordFiles[0]!))));
   check(again.body.ok === false && JSON.stringify(again.body.issues).includes("FILE_ALREADY_IMPORTED"), "the same order export again is refused");
   const oHtml = await (await fetch(`${BASE}/?${NOV}`, { headers: { cookie: viewer } })).text();
-  check(oHtml.includes("Subcontractors (TMS orders)") && oHtml.includes("Love Investments") && oHtml.includes("Subcontractor order, not filled") && !oHtml.includes("Self-check failed"), "the comparison shows the subcontractor orders; self-checks pass");
+  check(oHtml.includes("Subcontractors (TMS orders)") && oHtml.includes("Love Investments") && oHtml.includes("Order not filled") && !oHtml.includes("Self-check failed"), "the comparison shows the subcontractor orders; self-checks pass");
   const oLines = await (await fetch(`${BASE}/?${NOV}&view=lines&status=orders&q=JHY835EC`, { headers: { cookie: viewer } })).text();
-  check(oLines.includes("LCR TRADING") && oLines.includes("In TMS, not in FMS/RPS"), "lines filter: subcontractor orders, with the order fills missing from the exports");
+  check(oLines.includes("LCR TRADING") && oLines.includes("Missing in FMS/RPS"), "lines filter: subcontractor orders, with the order fills missing from the exports");
   const e7 = await exportSummary(validator);
-  const ORDERS_GOLDEN: Record<string, number> = { ...GOLDEN, Matched: 2720, "In TMS, not in FMS/RPS": 45, "In FMS/RPS, not in TMS": 583, "Vehicle not in TMS": 220, "Subcontractor order, not filled": 66 };
+  const ORDERS_GOLDEN: Record<string, number> = { ...GOLDEN, Matched: 2720, "Missing in FMS/RPS": 45, "Missing in TMS": 583, "Vehicle not tracked in TMS": 220, "Order not filled": 66 };
   for (const [label, want] of Object.entries(ORDERS_GOLDEN)) check(e7.summary.get(label) === want, `with orders, ${label}: ${e7.summary.get(label)} (verified ${want})`);
   check(e7.summary.get("TMS fills") === 3631 && e7.summary.get("TMS subcontractor orders") === 316, `TMS fills ${e7.summary.get("TMS fills")}, subcontractor orders ${e7.summary.get("TMS subcontractor orders")}`);
   let subsSplit = "";

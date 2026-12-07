@@ -59,7 +59,7 @@ export function TransactionUpload({ fleetGroups }: { fleetGroups: string[] }) {
           <input key={inputKey} type="file" accept=".csv" multiple onChange={(e) => setFiles(Array.from(e.target.files ?? []))} className="text-sm" />
         </div>
         <div>
-          <label className="label">Fleet group</label>
+          <label className="label">Fleet group (FMS / RPS)</label>
           <select className="input" value={override} onChange={(e) => setOverride(e.target.value)}>
             <option value="">Detect from file</option>
             {fleetGroups.map((g) => <option key={g} value={g}>{g}</option>)}
@@ -67,7 +67,7 @@ export function TransactionUpload({ fleetGroups }: { fleetGroups: string[] }) {
         </div>
         <button className="btn" disabled={busy || files.length === 0} onClick={upload}>{busy ? `Importing ${results.length + 1} of ${files.length}…` : `Import ${files.length || ""} file${files.length === 1 ? "" : "s"}`}</button>
       </div>
-      <p className="mt-2 text-xs text-slate-500">A file with any error is not saved. Fleet group applies to FMS / RPS only.</p>
+      <p className="mt-2 text-xs text-slate-500">A file with any error is not saved.</p>
       {results.length > 0 && (
         <div className="mt-3 rounded-md border border-slate-200">
           <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-3 py-2 text-sm">

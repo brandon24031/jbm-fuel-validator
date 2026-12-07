@@ -51,3 +51,9 @@ export function loadSampleOrders(): TmsRecord[] {
   }
   return stored;
 }
+
+/** First and last invoice date (what the loader passes as invoiceCoverage). */
+export function invoiceRange(invoices: Invoice[]): { from: string; to: string } | null {
+  const d = invoices.map((i) => i.date).sort();
+  return d.length ? { from: d[0]!, to: d.at(-1)! } : null;
+}

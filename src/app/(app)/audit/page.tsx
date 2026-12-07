@@ -18,7 +18,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
   const qs = (p: number) => `/audit?page=${p}${sp.q ? `&q=${encodeURIComponent(sp.q)}` : ""}${sp.user ? `&user=${encodeURIComponent(sp.user)}` : ""}`;
   return (
     <>
-      <PageHeader title="Audit log" subtitle={`${total} entries. The log is append-only.`} />
+      <PageHeader title="Audit log" subtitle={`${total} entries`} />
       <Card>
         <form className="mb-3 flex gap-2" action="/audit">
           <input name="q" className="input" placeholder="Action or entity" defaultValue={sp.q} />

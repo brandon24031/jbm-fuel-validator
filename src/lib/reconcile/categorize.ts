@@ -23,7 +23,7 @@ function fieldValue(t: FuelTransaction, field: CategoryRule["field"]): string {
 /**
  * Category id for a transaction no rule matches. It is never a configured
  * category: such transactions raise an UNCATEGORISED_TRANSACTION error and the
- * batch cannot be approved until a rule covers them. There is no silent default.
+ * comparison shows them as Uncategorised until a rule covers them. There is no silent default.
  */
 export const UNCATEGORISED = "UNCATEGORISED";
 export const UNCATEGORISED_NAME = "Uncategorised";
