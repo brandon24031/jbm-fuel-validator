@@ -20,7 +20,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           <form className="flex items-center gap-1.5" method="get">
             <label className="sr-only" htmlFor="from">From</label>
             <input id="from" name="from" type="date" className="input" defaultValue={period.from} />
-            <span className="text-slate-400">to</span>
+            <span className="text-zinc-400">to</span>
             <label className="sr-only" htmlFor="to">To</label>
             <input id="to" name="to" type="date" className="input" defaultValue={period.to} />
             <button className="btn">Apply</button>
@@ -38,7 +38,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
             {REPORT_KINDS.map((k) => (
               <tr key={k}>
                 <td className="font-medium whitespace-nowrap">{REPORTS[k].title}</td>
-                <td className="text-slate-500">{REPORTS[k].sheets}</td>
+                <td className="text-zinc-500">{REPORTS[k].sheets}</td>
                 <td className="text-right">{canExport && <a className="btn btn-secondary" href={`/api/reports/${k}?${q}`}>Excel</a>}</td>
               </tr>
             ))}

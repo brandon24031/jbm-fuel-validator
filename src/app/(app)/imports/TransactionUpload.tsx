@@ -67,16 +67,16 @@ export function TransactionUpload({ fleetGroups }: { fleetGroups: string[] }) {
         </div>
         <button className="btn" disabled={busy || files.length === 0} onClick={upload}>{busy ? `Importing ${results.length + 1} of ${files.length}…` : `Import ${files.length || ""} file${files.length === 1 ? "" : "s"}`}</button>
       </div>
-      <p className="mt-2 text-xs text-slate-500">A file with any error is not saved.</p>
+      <p className="mt-2 text-xs text-zinc-500">A file with any error is not saved.</p>
       {results.length > 0 && (
-        <div className="mt-3 rounded-md border border-slate-200">
-          <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+        <div className="mt-3 rounded-md border border-zinc-200">
+          <div className="flex items-center justify-between gap-3 border-b border-zinc-200 bg-zinc-50 px-3 py-2 text-sm">
             <span>
               <b>{imported} of {results.length} imported</b>
               {results.length > imported && <span className="text-red-700"> · {results.length - imported} rejected</span>}
               {newSites > 0 && <> · <Link className="underline" href="/reference?tab=sites">{newSites} new site{newSites === 1 ? "" : "s"} to set up</Link></>}
             </span>
-            {!busy && <button type="button" className="text-xs text-slate-500 hover:text-slate-900" onClick={() => setResults([])}>Clear</button>}
+            {!busy && <button type="button" className="text-xs text-zinc-500 hover:text-zinc-900" onClick={() => setResults([])}>Clear</button>}
           </div>
           <table className="data">
             <tbody>

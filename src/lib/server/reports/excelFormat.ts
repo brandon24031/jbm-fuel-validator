@@ -11,7 +11,7 @@ export function header(ws: ExcelJS.Worksheet, cols: { header: string; key: strin
   ws.columns = cols.map((c) => ({ header: c.header, key: c.key, width: c.width, style: c.fmt ? { numFmt: c.fmt } : {} }));
   const row = ws.getRow(1);
   row.font = { bold: true, color: { argb: "FFFFFFFF" } };
-  row.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1F3A5F" } };
+  row.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF47484E" } };
   row.alignment = { vertical: "middle", wrapText: true };
   row.height = 30;
   ws.views = [{ state: "frozen", ySplit: 1 }];

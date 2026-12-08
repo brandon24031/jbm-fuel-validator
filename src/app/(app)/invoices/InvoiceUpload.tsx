@@ -46,13 +46,13 @@ export function InvoiceUpload() {
         <button className="btn" disabled={busy || files.length === 0} onClick={upload}>{busy ? "Reading…" : `Upload ${files.length || ""} file${files.length === 1 ? "" : "s"}`}</button>
       </div>
       {results.length > 0 && (
-        <div className="mt-3 rounded-md border border-slate-200">
-          <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+        <div className="mt-3 rounded-md border border-zinc-200">
+          <div className="flex items-center justify-between gap-3 border-b border-zinc-200 bg-zinc-50 px-3 py-2 text-sm">
             <span>
               <b>{results.reduce((a, r) => a + r.created.length, 0)} invoice(s) added</b> from {results.length} file(s)
               {results.some((r) => r.created.some((c) => c.status === "PENDING")) && <> · <Link className="underline" href="/invoices?status=PENDING">review pending</Link></>}
             </span>
-            {!busy && <button type="button" className="text-xs text-slate-500 hover:text-slate-900" onClick={() => setResults([])}>Clear</button>}
+            {!busy && <button type="button" className="text-xs text-zinc-500 hover:text-zinc-900" onClick={() => setResults([])}>Clear</button>}
           </div>
           <table className="data">
             <tbody>

@@ -9,12 +9,12 @@ export default async function UsersPage() {
   const me = await requirePagePermission("users.manage");
   const [users, roles] = await Promise.all([prisma.user.findMany({ orderBy: { username: "asc" } }), prisma.role.findMany({ orderBy: { name: "asc" }, include: { _count: { select: { users: true } } } })]);
   const roleForm = (r?: (typeof roles)[number]) => (
-    <form action={saveRoleAction} className="border-b border-slate-200 py-3">
+    <form action={saveRoleAction} className="border-b border-zinc-200 py-3">
       <input type="hidden" name="id" value={r?.id ?? ""} />
       <div className="mb-2 flex flex-wrap items-end gap-2">
         <div><label className="label">Role</label><input name="name" className="input" defaultValue={r?.name} required disabled={r?.system} /></div>
         <div className="flex-1"><label className="label">Description</label><input name="description" className="input w-full" defaultValue={r?.description} disabled={r?.system} /></div>
-        {r && <span className="pb-1.5 text-xs text-slate-500">{r._count.users} user(s)</span>}
+        {r && <span className="pb-1.5 text-xs text-zinc-500">{r._count.users} user(s)</span>}
         {!r?.system && me.permissions.has("roles.manage") && <button className="btn btn-sm mb-1">{r ? "Save" : "Add role"}</button>}
       </div>
       <div className="grid gap-1 text-xs md:grid-cols-3">
@@ -54,13 +54,13 @@ export default async function UsersPage() {
             ))}
           </tbody>
         </table>
-        <form action={createUserAction} className="mt-4 flex flex-wrap items-end gap-2 rounded bg-slate-50 p-3">
+        <form action={createUserAction} className="mt-4 flex flex-wrap items-end gap-2 rounded bg-zinc-50 p-3">
           <div><label className="label">Username</label><input name="username" className="input" required /></div>
           <div><label className="label">Name</label><input name="displayName" className="input" required /></div>
           <div><label className="label">Email</label><input name="email" className="input" /></div>
           <div><label className="label">Role</label><select name="roleId" className="input">{roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></div>
           <button className="btn">Add user</button>
-          <p className="w-full text-xs text-slate-500">Temporary password shown once; changed at first sign-in.</p>
+          <p className="w-full text-xs text-zinc-500">Temporary password shown once; changed at first sign-in.</p>
         </form>
       </Card>
       <Card title="Roles">

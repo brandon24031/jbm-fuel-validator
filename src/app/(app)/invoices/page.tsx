@@ -33,7 +33,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
 
       {failures.length > 0 && (
         <Card title={`Unreadable pages (${failures.length})`}>
-          <p className="mb-3 text-xs text-slate-600">Not readable from the PDF text. {ocr.enabled ? "Extract with AI (needs review) or enter manually." : "Enter manually."}</p>
+          <p className="mb-3 text-xs text-zinc-600">Not readable from the PDF text. {ocr.enabled ? "Extract with AI (needs review) or enter manually." : "Enter manually."}</p>
           <table className="data">
             <thead><tr><th>File</th><th>Page</th><th>Problem</th><th></th></tr></thead>
             <tbody>

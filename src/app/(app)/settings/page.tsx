@@ -9,7 +9,7 @@ function Field({ label, help, children }: { label: string; help?: string; childr
     <div>
       <label className="label">{label}</label>
       {children}
-      {help && <p className="mt-0.5 text-xs text-slate-500">{help}</p>}
+      {help && <p className="mt-0.5 text-xs text-zinc-500">{help}</p>}
     </div>
   );
 }

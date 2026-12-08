@@ -68,7 +68,7 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
             <form className="flex items-center gap-1.5" method="get">
               <label className="sr-only" htmlFor="from">From</label>
               <input id="from" name="from" type="date" className="input" defaultValue={period.from} />
-              <span className="text-slate-400">to</span>
+              <span className="text-zinc-400">to</span>
               <label className="sr-only" htmlFor="to">To</label>
               <input id="to" name="to" type="date" className="input" defaultValue={period.to} />
               <input type="hidden" name="view" value={view} />
@@ -101,7 +101,7 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
           { label: "Checks", value: n(checks), tone: checks ? "amber" : "green", sub: checks ? `${n(c.checks.filter((x) => x.unsupported.count).length)} with TMS fills the pump does not have` : "Nothing impossible found", href: href({ view: "checks" }) },
           inv.groups
             ? { label: "Invoiced against dispensed", value: fmtR(inv.amountVariance), tone: inv.amountVariance.isZero() ? "green" : "red", sub: `${n(inv.invoices)} invoices · ${fmtL(inv.invoicedLitres.minus(inv.dispensedLitres))} L`, href: href({ view: "invoices", gstatus: "gaps" }) }
-            : { label: "Invoiced against dispensed", value: <span className="text-slate-400">None</span>, sub: "No confirmed invoices in this period", href: "/invoices" },
+            : { label: "Invoiced against dispensed", value: <span className="text-zinc-400">None</span>, sub: "No confirmed invoices in this period", href: "/invoices" },
         ]}
       />
 
@@ -141,15 +141,15 @@ function Overview({ data, href }: { data: LoadedComparison; href: Href }) {
             {c.checks.length === 0 ? (
               <Empty>No impossible fills in this period.</Empty>
             ) : (
-              <ul className="max-h-[214px] divide-y divide-slate-100 overflow-y-auto">
+              <ul className="max-h-[214px] divide-y divide-zinc-100 overflow-y-auto">
                 {[...c.checks].sort((a, b) => b.unsupported.litres.cmp(a.unsupported.litres) || a.from.localeCompare(b.from)).slice(0, 12).map((ch) => (
                   <li key={ch.id}>
-                    <Link href={href({ view: "vehicle", q: ch.regKey })} className="block px-4 py-2 transition-colors hover:bg-slate-50">
+                    <Link href={href({ view: "vehicle", q: ch.regKey })} className="block px-4 py-2 transition-colors hover:bg-zinc-50">
                       <div className="flex items-baseline justify-between gap-2 text-[13px]">
                         <span className="font-semibold">{ch.registration}</span>
-                        <span className="tnum text-xs text-slate-500">{`${fmtDay(ch.date)} ${hm(ch.from)}`}</span>
+                        <span className="tnum text-xs text-zinc-500">{`${fmtDay(ch.date)} ${hm(ch.from)}`}</span>
                       </div>
-                      <div className="text-xs text-slate-600">{checkHeadline(ch, c)}</div>
+                      <div className="text-xs text-zinc-600">{checkHeadline(ch, c)}</div>
                       {ch.unsupported.count > 0 && <div className="text-xs font-medium text-red-700">{checkConclusion(ch)}</div>}
                     </Link>
                   </li>
@@ -195,11 +195,11 @@ function Overview({ data, href }: { data: LoadedComparison; href: Href }) {
                     const gaps = cnt(GAP_STATUSES);
                     return (
                       <tr key={r.name || "-"}>
-                        <td>{r.name || <span className="text-slate-500">Order not in the export</span>}</td>
+                        <td>{r.name || <span className="text-zinc-500">Order not in the export</span>}</td>
                         <td className="num">{n(r.records.count - open)}</td>
                         <td className="num">{fmtL(r.records.litres)}</td>
                         <td className="num">{n(cnt(MATCHED_STATUSES))}</td>
-                        <td className="num">{gaps ? <span className="font-semibold text-red-700">{n(gaps)}</span> : <span className="text-slate-400">0</span>}</td>
+                        <td className="num">{gaps ? <span className="font-semibold text-red-700">{n(gaps)}</span> : <span className="text-zinc-400">0</span>}</td>
                         <td className="num">{n(open)}</td>
                         <td className="num">{fmtL(r.openOrderedLitres)}</td>
                       </tr>
@@ -232,10 +232,10 @@ function Overview({ data, href }: { data: LoadedComparison; href: Href }) {
                     <td className="whitespace-nowrap"><Link href={href({ view: "lines", status: "all", day: d.date })}>{fmtDay(d.date)}</Link></td>
                     <td className="num">{n(d.tms.count)}</td><td className="num">{fmtL(d.tms.litres)}</td>
                     <td className="num">{n(d.system.count)}</td><td className="num">{fmtL(d.system.litres)}</td>
-                    <td className="num">{d.tmsGaps ? <Link className="font-semibold text-red-700" href={href({ view: "lines", status: "gaps", day: d.date })}>{d.tmsGaps}</Link> : <span className="text-slate-400">0</span>}</td>
-                    <td className="num">{dayChecks ? <Link className="font-semibold text-amber-700" href={href({ view: "checks", day: d.date })}>{dayChecks}</Link> : <span className="text-slate-400">0</span>}</td>
-                    <td className="num">{d.invoiceCovered ? fmtL(d.invoicedLitres) : <span className="text-slate-400">no invoices</span>}</td>
-                    <td className="num">{!d.invoiceCovered ? <span className="text-slate-300">—</span> : d.invoiceGaps ? <Link className="font-semibold text-red-700" href={href({ view: "invoices", gstatus: "gaps", day: d.date })}>{d.invoiceGaps}</Link> : <span className="text-slate-400">0</span>}</td>
+                    <td className="num">{d.tmsGaps ? <Link className="font-semibold text-red-700" href={href({ view: "lines", status: "gaps", day: d.date })}>{d.tmsGaps}</Link> : <span className="text-zinc-400">0</span>}</td>
+                    <td className="num">{dayChecks ? <Link className="font-semibold text-amber-700" href={href({ view: "checks", day: d.date })}>{dayChecks}</Link> : <span className="text-zinc-400">0</span>}</td>
+                    <td className="num">{d.invoiceCovered ? fmtL(d.invoicedLitres) : <span className="text-zinc-400">no invoices</span>}</td>
+                    <td className="num">{!d.invoiceCovered ? <span className="text-zinc-300">—</span> : d.invoiceGaps ? <Link className="font-semibold text-red-700" href={href({ view: "invoices", gstatus: "gaps", day: d.date })}>{d.invoiceGaps}</Link> : <span className="text-zinc-400">0</span>}</td>
                   </tr>
                 );
               })}
@@ -256,10 +256,10 @@ function Overview({ data, href }: { data: LoadedComparison; href: Href }) {
                   return (
                     <tr key={r.station}>
                       <td>{r.station}</td>
-                      <td>{r.sites.length ? r.sites.map((x) => data.siteName.get(x) ?? x).join(", ") : <span className="text-slate-400">no FMS/RPS export</span>}</td>
+                      <td>{r.sites.length ? r.sites.map((x) => data.siteName.get(x) ?? x).join(", ") : <span className="text-zinc-400">no FMS/RPS export</span>}</td>
                       <td className="num">{n(r.fills.count)}</td><td className="num">{fmtL(r.fills.litres)}</td>
                       <td className="num">{n(matched)}</td>
-                      <td className="num">{gaps ? <span className="font-semibold text-red-700">{n(gaps)}</span> : <span className="text-slate-400">0</span>}</td>
+                      <td className="num">{gaps ? <span className="font-semibold text-red-700">{n(gaps)}</span> : <span className="text-zinc-400">0</span>}</td>
                     </tr>
                   );
                 })}
@@ -278,15 +278,15 @@ function Overview({ data, href }: { data: LoadedComparison; href: Href }) {
                   return (
                     <tr key={`${r.profileCode}|${r.depot}`}>
                       <td>
-                        <span className="text-slate-500">{r.profileCode}</span> {r.depot}
+                        <span className="text-zinc-500">{r.profileCode}</span> {r.depot}
                         {!r.siteId ? <Badge tone="red">no site</Badge> : data.newSites.some((x) => x.id === r.siteId) ? <> <Badge tone="amber">new site</Badge></> : null}
                       </td>
                       <td className="num">{n(r.system.count)}</td><td className="num">{fmtL(r.system.litres)}</td>
                       <td className="num">{n(matched)}</td>
-                      <td className="num">{r.statuses.NOT_IN_TMS?.count ? <span className="font-semibold text-red-700">{n(r.statuses.NOT_IN_TMS.count)}</span> : <span className="text-slate-400">0</span>}</td>
+                      <td className="num">{r.statuses.NOT_IN_TMS?.count ? <span className="font-semibold text-red-700">{n(r.statuses.NOT_IN_TMS.count)}</span> : <span className="text-zinc-400">0</span>}</td>
                       <td className="num">{n(r.statuses.VEHICLE_NOT_IN_TMS?.count ?? 0)}</td>
                       <td className="num">{n(r.invoice.INVOICED?.count ?? 0)}</td>
-                      <td className="num">{invGaps ? <span className="font-semibold text-red-700">{n(invGaps)}</span> : <span className="text-slate-400">0</span>}</td>
+                      <td className="num">{invGaps ? <span className="font-semibold text-red-700">{n(invGaps)}</span> : <span className="text-zinc-400">0</span>}</td>
                     </tr>
                   );
                 })}
@@ -322,21 +322,21 @@ function GapsChart({ c, href }: { c: C; href: Href }) {
       actions={
         <div className="flex flex-wrap gap-x-4 gap-y-1">
           {GAP_SERIES.map((g) => (
-            <span key={g.status} className="flex items-center gap-1.5 text-xs text-slate-600">
+            <span key={g.status} className="flex items-center gap-1.5 text-xs text-zinc-600">
               <span className="h-2.5 w-2.5 rounded-sm" style={{ background: g.color }} />
-              {LINK_LABEL[g.status]} <span className="tnum text-slate-400">{n(c.summary.linksByStatus[g.status])}</span>
+              {LINK_LABEL[g.status]} <span className="tnum text-zinc-400">{n(c.summary.linksByStatus[g.status])}</span>
             </span>
           ))}
         </div>
       }
     >
       <div className="flex gap-2">
-        <div className="tnum flex h-[200px] flex-col justify-between pb-5 text-right text-[11px] leading-none text-slate-400">
+        <div className="tnum flex h-[200px] flex-col justify-between pb-5 text-right text-[11px] leading-none text-zinc-400">
           <span>{top}</span><span>{top / 2}</span><span>0</span>
         </div>
         <div className="relative flex-1">
           <div className="pointer-events-none absolute inset-x-0 top-0 h-[180px]">
-            {[0, 50, 100].map((p) => <div key={p} className="absolute inset-x-0 border-t border-slate-100" style={{ top: `${p}%` }} />)}
+            {[0, 50, 100].map((p) => <div key={p} className="absolute inset-x-0 border-t border-zinc-100" style={{ top: `${p}%` }} />)}
           </div>
           <div className="relative flex h-[200px] items-stretch gap-[3px]">
             {days.map(([date, d], i) => {
@@ -344,12 +344,12 @@ function GapsChart({ c, href }: { c: C; href: Href }) {
               const tip = `${fmtDay(date)}: ${total} gaps\n${GAP_SERIES.map((g) => `${LINK_LABEL[g.status]}: ${d[g.status]}`).join("\n")}`;
               return (
                 <Link key={date} href={href({ view: "lines", status: "gaps", day: date })} title={tip} className="group flex min-w-0 flex-1 flex-col">
-                  <div className="flex h-[180px] flex-col justify-end rounded-t-[3px] group-hover:bg-slate-50">
+                  <div className="flex h-[180px] flex-col justify-end rounded-t-[3px] group-hover:bg-zinc-50">
                     <div className="flex flex-col-reverse gap-[2px] overflow-hidden rounded-t-[4px]" style={{ height: `${(total / top) * 100}%` }}>
                       {GAP_SERIES.map((g) => d[g.status]! > 0 && <div key={g.status} style={{ flexGrow: d[g.status], background: g.color }} className="min-h-[2px] group-hover:opacity-85" />)}
                     </div>
                   </div>
-                  <div className="tnum mt-1.5 h-3.5 text-center text-[10px] leading-none text-slate-400">{i % every === 0 ? Number(date.slice(8)) : ""}</div>
+                  <div className="tnum mt-1.5 h-3.5 text-center text-[10px] leading-none text-zinc-400">{i % every === 0 ? Number(date.slice(8)) : ""}</div>
                 </Link>
               );
             })}
@@ -365,9 +365,9 @@ function GapsChart({ c, href }: { c: C; href: Href }) {
 const STEP1_ROWS: { title: string; tone: string; statuses: LinkStatus[] }[] = [
   { title: "Matched", tone: "text-green-800", statuses: ["MATCHED", "MATCHED_DATE", "MATCHED_SPLIT"] },
   { title: "Gaps", tone: "text-red-700", statuses: ["LITRES_DIFFER", "NOT_IN_EXPORTS", "NOT_IN_TMS"] },
-  { title: "Not compared", tone: "text-slate-500", statuses: ["OTHER_STATION", "VEHICLE_NOT_IN_TMS", "ORDER_OPEN"] },
+  { title: "Not compared", tone: "text-zinc-500", statuses: ["OTHER_STATION", "VEHICLE_NOT_IN_TMS", "ORDER_OPEN"] },
 ];
-const dash = <span className="text-slate-300">—</span>;
+const dash = <span className="text-zinc-300">—</span>;
 
 /** Every TMS record and every pump transaction of the period in exactly one row: the columns add up. */
 function Step1({ data, href }: { data: LoadedComparison; href: Href }) {
@@ -397,7 +397,7 @@ function Step1({ data, href }: { data: LoadedComparison; href: Href }) {
           </tr>
         </tbody>
       </table>
-      {s.tmsOrders.count > 0 && <p className="px-4 pt-2 pb-2 text-xs text-slate-500">{`TMS includes ${n(s.tmsOrders.count)} subcontractor orders.`}</p>}
+      {s.tmsOrders.count > 0 && <p className="px-4 pt-2 pb-2 text-xs text-zinc-500">{`TMS includes ${n(s.tmsOrders.count)} subcontractor orders.`}</p>}
     </Card>
   );
 }
@@ -421,14 +421,14 @@ function Step2({ data, href }: { data: LoadedComparison; href: Href }) {
           <tr className="total"><td>Total</td><td className="num">{n(s.system.count)}</td><td className="num">{fmtL(s.system.litres)}</td></tr>
         </tbody>
       </table>
-      <div className="mx-4 mt-3 mb-3 rounded-md bg-slate-50 px-3 py-2.5 text-[13px]">
+      <div className="mx-4 mt-3 mb-3 rounded-md bg-zinc-50 px-3 py-2.5 text-[13px]">
         {inv.groups === 0 ? (
-          <span className="text-slate-500">No confirmed invoices in this period.</span>
+          <span className="text-zinc-500">No confirmed invoices in this period.</span>
         ) : (
           <div className="grid grid-cols-3 gap-3">
-            <div><div className="text-xs text-slate-500">{`Invoiced (${n(inv.invoices)} invoices)`}</div><div className="tnum font-medium">{fmtL(inv.invoicedLitres)} L</div></div>
-            <div><div className="text-xs text-slate-500">Dispensed, same groups</div><div className="tnum font-medium">{fmtL(inv.dispensedLitres)} L</div></div>
-            <div><div className="text-xs text-slate-500">Difference</div><div className="tnum font-medium"><Diff v={inv.invoicedLitres.minus(inv.dispensedLitres)} /> L · <span className={inv.amountVariance.isZero() ? "" : "text-red-700"}>{fmtR(inv.amountVariance)}</span></div></div>
+            <div><div className="text-xs text-zinc-500">{`Invoiced (${n(inv.invoices)} invoices)`}</div><div className="tnum font-medium">{fmtL(inv.invoicedLitres)} L</div></div>
+            <div><div className="text-xs text-zinc-500">Dispensed, same groups</div><div className="tnum font-medium">{fmtL(inv.dispensedLitres)} L</div></div>
+            <div><div className="text-xs text-zinc-500">Difference</div><div className="tnum font-medium"><Diff v={inv.invoicedLitres.minus(inv.dispensedLitres)} /> L · <span className={inv.amountVariance.isZero() ? "" : "text-red-700"}>{fmtR(inv.amountVariance)}</span></div></div>
           </div>
         )}
       </div>
@@ -441,8 +441,8 @@ function Step2({ data, href }: { data: LoadedComparison; href: Href }) {
 /** One record as a compact chip: time · place · litres. Red when the other side has no record of it. */
 function Chip({ time, place, litres, missing, extra }: { time: string; place: string; litres: { toString(): string }; missing?: boolean; extra?: ReactNode }) {
   return (
-    <span className={`tnum inline-flex items-baseline gap-1.5 rounded border px-1.5 py-0.5 text-xs ${missing ? "border-red-200 bg-red-50 text-red-900" : "border-slate-200 bg-white"}`}>
-      <span className={missing ? "text-red-700" : "text-slate-500"}>{time}</span>
+    <span className={`tnum inline-flex items-baseline gap-1.5 rounded border px-1.5 py-0.5 text-xs ${missing ? "border-red-200 bg-red-50 text-red-900" : "border-zinc-200 bg-white"}`}>
+      <span className={missing ? "text-red-700" : "text-zinc-500"}>{time}</span>
       <span>{place}</span>
       <span className="font-semibold">{fmtL(litres)}</span>
       {extra}
@@ -457,7 +457,7 @@ function CheckItem({ ch, c, href, showVehicle = true }: { ch: Check; c: C; href:
   const pumpIds = ch.kind === "PUMP_PLACES_APART" ? ch.systemIds : ch.contextIds;
   const tmsChip = (t: TmsRecord, i: number) => (
     <Chip key={t.id} time={t.hasTime ? hm(t.dateTime) : t.date.slice(5)} place={shortStation(t.station)} litres={t.litres} missing={status.get(t.id) === "NOT_IN_EXPORTS"}
-      extra={ch.kind === "ODOMETER_DOWN" && ch.odometers ? <span className="text-slate-500">{`${ch.odometers[i]!.toFixed()} km`}</span> : undefined} />
+      extra={ch.kind === "ODOMETER_DOWN" && ch.odometers ? <span className="text-zinc-500">{`${ch.odometers[i]!.toFixed()} km`}</span> : undefined} />
   );
   const pumpChip = (t: FuelTransaction) => <Chip key={t.id} time={hm(t.timestamp)} place={t.depot} litres={t.litres} missing={status.get(t.id) === "NOT_IN_TMS"} />;
   const conclusion = checkConclusion(ch);
@@ -467,22 +467,22 @@ function CheckItem({ ch, c, href, showVehicle = true }: { ch: Check; c: C; href:
         <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
           <CheckBadge kind={ch.kind} />
           {showVehicle && <Link className="text-[13px] font-semibold" href={href({ view: "vehicle", q: ch.regKey })}>{ch.registration}</Link>}
-          <span className="tnum text-xs text-slate-500">{`${fmtDay(ch.date)}${ch.kind === "ODOMETER_DOWN" ? "" : `, ${hm(ch.from)} to ${hm(ch.to)}`}`}</span>
+          <span className="tnum text-xs text-zinc-500">{`${fmtDay(ch.date)}${ch.kind === "ODOMETER_DOWN" ? "" : `, ${hm(ch.from)} to ${hm(ch.to)}`}`}</span>
         </div>
-        {showVehicle && <Link className="text-xs text-slate-500 hover:text-ink" href={href({ view: "vehicle", q: ch.regKey, day: ch.date })}>Timeline</Link>}
+        {showVehicle && <Link className="text-xs text-zinc-500 hover:text-ink" href={href({ view: "vehicle", q: ch.regKey, day: ch.date })}>Timeline</Link>}
       </div>
       <div className="mt-1 text-[13px] font-medium">{checkHeadline(ch, c)}</div>
       <div className="mt-2 grid grid-cols-[3.25rem_1fr] items-baseline gap-x-2 gap-y-1.5">
-        <span className="text-xs text-slate-500">TMS</span>
-        <div className="flex flex-wrap gap-1.5">{tmsIds.length ? tmsIds.map((id, i) => tmsChip(c.tmsById.get(id)!, i)) : <span className="text-xs text-slate-400">none within 6 h</span>}</div>
+        <span className="text-xs text-zinc-500">TMS</span>
+        <div className="flex flex-wrap gap-1.5">{tmsIds.length ? tmsIds.map((id, i) => tmsChip(c.tmsById.get(id)!, i)) : <span className="text-xs text-zinc-400">none within 6 h</span>}</div>
         {ch.kind !== "ODOMETER_DOWN" && (
           <>
-            <span className="text-xs text-slate-500">Pump</span>
-            <div className="flex flex-wrap gap-1.5">{pumpIds.length ? pumpIds.map((id) => pumpChip(c.txById.get(id)!)) : <span className="text-xs text-slate-400">none within 6 h</span>}</div>
+            <span className="text-xs text-zinc-500">Pump</span>
+            <div className="flex flex-wrap gap-1.5">{pumpIds.length ? pumpIds.map((id) => pumpChip(c.txById.get(id)!)) : <span className="text-xs text-zinc-400">none within 6 h</span>}</div>
           </>
         )}
       </div>
-      {conclusion && <div className={`mt-2 text-xs font-medium ${ch.unsupported.count ? "text-red-700" : "text-slate-600"}`}>{conclusion}</div>}
+      {conclusion && <div className={`mt-2 text-xs font-medium ${ch.unsupported.count ? "text-red-700" : "text-zinc-600"}`}>{conclusion}</div>}
     </div>
   );
 }
@@ -493,8 +493,8 @@ function ChecksView({ data, sp, href }: { data: LoadedComparison; sp: SP; href: 
   const rows = c.checks.filter((x) => (!kind || x.kind === kind) && (!sp.day || x.date === sp.day));
   const chip = (k: CheckKind | null, label: string, count: number) => (
     <Link key={k ?? "all"} href={href({ view: "checks", kind: k ?? undefined, day: sp.day })}
-      className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition-colors ${kind === k ? "border-brand bg-brand text-white" : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"}`}>
-      {label}<span className={`tnum ${kind === k ? "text-white/80" : "text-slate-400"}`}>{count}</span>
+      className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition-colors ${kind === k ? "border-brand bg-brand text-white" : "border-zinc-200 bg-white text-zinc-700 hover:border-zinc-300"}`}>
+      {label}<span className={`tnum ${kind === k ? "text-white/80" : "text-zinc-400"}`}>{count}</span>
     </Link>
   );
   return (
@@ -502,11 +502,11 @@ function ChecksView({ data, sp, href }: { data: LoadedComparison; sp: SP; href: 
       <div className="mb-3 flex flex-wrap items-center gap-2">
         {chip(null, "All", c.checks.filter((x) => !sp.day || x.date === sp.day).length)}
         {CHECK_KINDS.map((k) => chip(k, CHECK_LABEL[k], c.checks.filter((x) => x.kind === k && (!sp.day || x.date === sp.day)).length))}
-        {sp.day && <Link className="ml-1 text-xs text-slate-500 underline" href={href({ view: "checks", kind: kind ?? undefined })}>{`${fmtDay(sp.day)} only · show all days`}</Link>}
+        {sp.day && <Link className="ml-1 text-xs text-zinc-500 underline" href={href({ view: "checks", kind: kind ?? undefined })}>{`${fmtDay(sp.day)} only · show all days`}</Link>}
       </div>
       <Card flush>
         {rows.length === 0 ? <Empty>No checks for this filter.</Empty> : (
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-zinc-100">
             {rows.map((ch) => <CheckItem key={ch.id} ch={ch} c={c} href={href} />)}
           </div>
         )}
@@ -529,7 +529,7 @@ function VehicleTimeline({ data, sp, href }: { data: LoadedComparison; sp: SP; h
           <div><label className="label" htmlFor="q">Registration</label><input id="q" name="q" className="input" defaultValue={sp.q ?? ""} placeholder="DFW514NC" /></div>
           <button className="btn">Show</button>
         </form>
-        {q && <p className="mt-3 text-[13px] text-slate-500">{`${sp.q} has no TMS fill or pump record in this period.`}</p>}
+        {q && <p className="mt-3 text-[13px] text-zinc-500">{`${sp.q} has no TMS fill or pump record in this period.`}</p>}
       </Card>
     );
   }
@@ -551,16 +551,16 @@ function VehicleTimeline({ data, sp, href }: { data: LoadedComparison; sp: SP; h
       <div className="card mb-5 flex flex-wrap items-center gap-x-8 gap-y-3 px-4 py-3.5">
         <div>
           <div className="text-lg leading-tight font-semibold">{v.registration}</div>
-          <div className="text-xs text-slate-500">{v.fleetNumber || v.vehicle || "Not in the TMS"}</div>
+          <div className="text-xs text-zinc-500">{v.fleetNumber || v.vehicle || "Not in the TMS"}</div>
         </div>
         {[
           ["TMS", `${n(v.tms.count)} fills · ${fmtL(v.tms.litres)} L`],
           ["Pump", `${n(v.system.count)} fills · ${fmtL(v.system.litres)} L`],
-        ].map(([k, val]) => <div key={k}><div className="text-xs text-slate-500">{k}</div><div className="tnum text-[13px] font-medium">{val}</div></div>)}
-        <div><div className="text-xs text-slate-500">Pump − TMS</div><div className="tnum text-[13px] font-medium"><Diff v={v.difference} /> L</div></div>
-        <div><div className="text-xs text-slate-500">Gaps</div><div className={`tnum text-[13px] font-medium ${v.gaps ? "text-red-700" : ""}`}>{v.gaps}</div></div>
-        <div><div className="text-xs text-slate-500">Checks</div><div className={`tnum text-[13px] font-medium ${vChecks.length ? "text-amber-700" : ""}`}>{vChecks.length}</div></div>
-        {sp.day && <Link className="ml-auto text-xs text-slate-500 underline" href={href({ view: "vehicle", q })}>{`${fmtDay(sp.day)} only · whole period`}</Link>}
+        ].map(([k, val]) => <div key={k}><div className="text-xs text-zinc-500">{k}</div><div className="tnum text-[13px] font-medium">{val}</div></div>)}
+        <div><div className="text-xs text-zinc-500">Pump − TMS</div><div className="tnum text-[13px] font-medium"><Diff v={v.difference} /> L</div></div>
+        <div><div className="text-xs text-zinc-500">Gaps</div><div className={`tnum text-[13px] font-medium ${v.gaps ? "text-red-700" : ""}`}>{v.gaps}</div></div>
+        <div><div className="text-xs text-zinc-500">Checks</div><div className={`tnum text-[13px] font-medium ${vChecks.length ? "text-amber-700" : ""}`}>{vChecks.length}</div></div>
+        {sp.day && <Link className="ml-auto text-xs text-zinc-500 underline" href={href({ view: "vehicle", q })}>{`${fmtDay(sp.day)} only · whole period`}</Link>}
       </div>
 
       <Card flush>
@@ -569,8 +569,8 @@ function VehicleTimeline({ data, sp, href }: { data: LoadedComparison; sp: SP; h
             <thead>
               <tr>
                 <th className="w-16">TMS</th><th>Station</th><th className="num">Litres</th>
-                <th className="w-16 border-l border-slate-200">Pump</th><th>Depot</th><th className="num">Litres</th>
-                <th className="num border-l border-slate-200">Difference</th><th>Result</th><th>Invoice</th>
+                <th className="w-16 border-l border-zinc-200">Pump</th><th>Depot</th><th className="num">Litres</th>
+                <th className="num border-l border-zinc-200">Difference</th><th>Result</th><th>Invoice</th>
               </tr>
             </thead>
             <tbody>
@@ -580,7 +580,7 @@ function VehicleTimeline({ data, sp, href }: { data: LoadedComparison; sp: SP; h
                 const inCheck = [...l.tmsIds, ...l.systemIds].map((id) => c.checkOf.get(id)).filter((ch): ch is Check => !!ch);
                 const fresh = [...new Map(inCheck.filter((ch) => !announced.has(ch.id)).map((ch) => [ch.id, ch])).values()];
                 for (const ch of fresh) announced.add(ch.id);
-                const dayRow = l.date !== lastDay ? <tr className="group"><td colSpan={9} className="text-slate-500">{fmtDay(l.date)}</td></tr> : null;
+                const dayRow = l.date !== lastDay ? <tr className="group"><td colSpan={9} className="text-zinc-500">{fmtDay(l.date)}</td></tr> : null;
                 lastDay = l.date;
                 const stages = [...new Set(l.systemIds.map((id) => c.txInvoice.get(id)?.stage ?? "NOT_CHECKED"))] as InvoiceStage[];
                 return (
@@ -589,19 +589,19 @@ function VehicleTimeline({ data, sp, href }: { data: LoadedComparison; sp: SP; h
                     {fresh.map((ch) => (
                       <tr key={ch.id}>
                         <td colSpan={9} className="border-l-2 border-l-amber-500 bg-amber-50/70">
-                          <div className="flex flex-wrap items-baseline gap-x-2.5"><CheckBadge kind={ch.kind} /><span className="font-medium">{checkHeadline(ch, c)}</span><span className={`text-xs ${ch.unsupported.count ? "font-medium text-red-700" : "text-slate-600"}`}>{checkConclusion(ch)}</span></div>
+                          <div className="flex flex-wrap items-baseline gap-x-2.5"><CheckBadge kind={ch.kind} /><span className="font-medium">{checkHeadline(ch, c)}</span><span className={`text-xs ${ch.unsupported.count ? "font-medium text-red-700" : "text-zinc-600"}`}>{checkConclusion(ch)}</span></div>
                         </td>
                       </tr>
                     ))}
                     <tr className={inCheck.length ? "[&>td:first-child]:border-l-2 [&>td:first-child]:border-l-amber-500" : ""}>
-                      <td className="tnum whitespace-nowrap text-slate-600">{multi(t.map((r) => (r.hasTime ? hm(r.dateTime) : "no time")))}</td>
+                      <td className="tnum whitespace-nowrap text-zinc-600">{multi(t.map((r) => (r.hasTime ? hm(r.dateTime) : "no time")))}</td>
                       <td>{multi(t.map((r) => (r.order ? `${r.order.subcontractor || "Order"} · ${r.order.number}` : shortStation(r.station))))}</td>
-                      <td className="num">{multi(t.map((r) => (r.order && !r.order.transactionRef ? <span className="text-slate-500">ordered {fmtL(r.order.orderedLitres ?? r.litres)}</span> : fmtL(r.litres))))}</td>
-                      <td className="tnum border-l border-slate-200 whitespace-nowrap text-slate-600">{multi(x.map((r) => hm(r.timestamp)))}</td>
+                      <td className="num">{multi(t.map((r) => (r.order && !r.order.transactionRef ? <span className="text-zinc-500">ordered {fmtL(r.order.orderedLitres ?? r.litres)}</span> : fmtL(r.litres))))}</td>
+                      <td className="tnum border-l border-zinc-200 whitespace-nowrap text-zinc-600">{multi(x.map((r) => hm(r.timestamp)))}</td>
                       <td>{multi(x.map((r) => r.depot))}</td>
                       <td className="num">{multi(x.map((r) => fmtL(r.litres)))}</td>
-                      <td className="num border-l border-slate-200"><Diff v={l.difference} /></td>
-                      <td><LinkBadge status={l.status} />{l.dayGap > 0 && <span className="ml-1.5 text-xs text-slate-500">{`${l.dayGap} day apart`}</span>}</td>
+                      <td className="num border-l border-zinc-200"><Diff v={l.difference} /></td>
+                      <td><LinkBadge status={l.status} />{l.dayGap > 0 && <span className="ml-1.5 text-xs text-zinc-500">{`${l.dayGap} day apart`}</span>}</td>
                       <td>{x.length ? stages.map((st) => <InvoiceBadge key={st} stage={st} />) : null}</td>
                     </tr>
                   </Fragment>
@@ -670,14 +670,14 @@ function Lines({ data, sp, href }: { data: LoadedComparison; sp: SP; href: Href 
         <Link className="btn btn-secondary" href={href({ view: "lines", status: "all" })}>Clear</Link>
       </form>
       {rows.length === 0 ? <Empty>No lines match this filter.</Empty> : (
-        <div className="max-h-[75vh] overflow-auto border-t border-slate-100">
+        <div className="max-h-[75vh] overflow-auto border-t border-zinc-100">
           <table className="data">
             <thead>
               <tr>
                 <th>Result</th><th>Date</th><th>Vehicle</th>
-                <th className="border-l border-slate-200">TMS time</th><th>Station / order</th><th>Source</th><th className="num">Litres</th>
-                <th className="border-l border-slate-200">Pump time</th><th>Depot</th><th>Transaction</th><th className="num">Litres</th>
-                <th className="num border-l border-slate-200">Difference</th>
+                <th className="border-l border-zinc-200">TMS time</th><th>Station / order</th><th>Source</th><th className="num">Litres</th>
+                <th className="border-l border-zinc-200">Pump time</th><th>Depot</th><th>Transaction</th><th className="num">Litres</th>
+                <th className="num border-l border-zinc-200">Difference</th>
                 <th>Invoice</th>
               </tr>
             </thead>
@@ -701,24 +701,24 @@ function Lines({ data, sp, href }: { data: LoadedComparison; sp: SP; href: Href 
                       {l.flags.includes("REF_CONFLICT") && note("text-red-700", "transaction ref ambiguous")}
                       {l.flags.includes("STATION_UNKNOWN") && note("text-amber-700", "no station in TMS")}
                       {l.flags.includes("OPEN_ORDER_NEARBY") && note("text-amber-700", "unfilled order, same vehicle")}
-                      {l.dayGap > 0 && note("text-slate-500", `${l.dayGap} day apart`)}
+                      {l.dayGap > 0 && note("text-zinc-500", `${l.dayGap} day apart`)}
                     </td>
                     <td className="tnum whitespace-nowrap">{l.date}</td>
                     <td>
                       <Link className="font-medium" href={href({ view: "vehicle", q: l.regKey })}>{t[0]?.registration ?? x[0]?.registration}</Link>
-                      {t[0]?.fleetNumber && <div className="text-xs text-slate-500">{t[0].fleetNumber}</div>}
-                      {!t[0] && x[0]?.vehicle && regKeyOf(x[0].vehicle) !== regKeyOf(x[0].registration) && <div className="text-xs text-slate-500">{x[0].vehicle}</div>}
+                      {t[0]?.fleetNumber && <div className="text-xs text-zinc-500">{t[0].fleetNumber}</div>}
+                      {!t[0] && x[0]?.vehicle && regKeyOf(x[0].vehicle) !== regKeyOf(x[0].registration) && <div className="text-xs text-zinc-500">{x[0].vehicle}</div>}
                     </td>
-                    <td className="tnum border-l border-slate-200 whitespace-nowrap">{multi(t.map((r) => (r.hasTime ? r.dateTime.replace("T", " ").slice(0, 16) : r.date)))}</td>
+                    <td className="tnum border-l border-zinc-200 whitespace-nowrap">{multi(t.map((r) => (r.hasTime ? r.dateTime.replace("T", " ").slice(0, 16) : r.date)))}</td>
                     <td>{multi(t.map((r) => (r.order ? <>{r.order.subcontractor || "Order"} · {r.order.number}</> : r.station)))}</td>
-                    <td className="text-xs text-slate-500">{multi(t.map((r) => r.source))}</td>
-                    <td className="num">{multi(t.map((r) => (r.order && !r.order.transactionRef ? <span className="text-slate-500">ordered {fmtL(r.order.orderedLitres ?? r.litres)}</span> : fmtL(r.litres))))}</td>
-                    <td className="tnum border-l border-slate-200 whitespace-nowrap">{multi(x.map((r) => r.timestamp.replace("T", " ").slice(0, 16)))}</td>
-                    <td>{multi(x.map((r) => <><span className="text-slate-500">{r.profileCode}</span> {r.depot}</>))}</td>
-                    <td className="tnum text-xs text-slate-500">{multi(x.map((r) => r.externalId))}</td>
+                    <td className="text-xs text-zinc-500">{multi(t.map((r) => r.source))}</td>
+                    <td className="num">{multi(t.map((r) => (r.order && !r.order.transactionRef ? <span className="text-zinc-500">ordered {fmtL(r.order.orderedLitres ?? r.litres)}</span> : fmtL(r.litres))))}</td>
+                    <td className="tnum border-l border-zinc-200 whitespace-nowrap">{multi(x.map((r) => r.timestamp.replace("T", " ").slice(0, 16)))}</td>
+                    <td>{multi(x.map((r) => <><span className="text-zinc-500">{r.profileCode}</span> {r.depot}</>))}</td>
+                    <td className="tnum text-xs text-zinc-500">{multi(x.map((r) => r.externalId))}</td>
                     <td className="num">{multi(x.map((r) => fmtL(r.litres)))}</td>
-                    <td className="num border-l border-slate-200 font-medium"><Diff v={l.difference} /></td>
-                    <td>{x.length ? <>{stages.map((st) => <div key={st}><InvoiceBadge stage={st} /></div>)}{invNos.length > 0 && <div className="text-xs text-slate-500">{invNos.join(", ")}</div>}</> : null}</td>
+                    <td className="num border-l border-zinc-200 font-medium"><Diff v={l.difference} /></td>
+                    <td>{x.length ? <>{stages.map((st) => <div key={st}><InvoiceBadge stage={st} /></div>)}{invNos.length > 0 && <div className="text-xs text-zinc-500">{invNos.join(", ")}</div>}</> : null}</td>
                   </tr>
                 );
               })}
@@ -727,10 +727,10 @@ function Lines({ data, sp, href }: { data: LoadedComparison; sp: SP; href: Href 
         </div>
       )}
       {pages > 1 && (
-        <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 px-4 py-2.5 text-[13px]">
-          <span className="text-slate-500">Page</span>
+        <div className="flex flex-wrap items-center gap-2 border-t border-zinc-100 px-4 py-2.5 text-[13px]">
+          <span className="text-zinc-500">Page</span>
           {Array.from({ length: pages }, (_, i) => i + 1).map((p) => (
-            <Link key={p} className={p === page ? "font-semibold" : "text-slate-500 hover:text-ink"} href={href({ view: "lines", status, inv: sp.inv, day: sp.day, q: sp.q, page: String(p) })}>{p}</Link>
+            <Link key={p} className={p === page ? "font-semibold" : "text-zinc-500 hover:text-ink"} href={href({ view: "lines", status, inv: sp.inv, day: sp.day, q: sp.q, page: String(p) })}>{p}</Link>
           ))}
         </div>
       )}
@@ -769,14 +769,14 @@ function Invoices({ data, sp, href }: { data: LoadedComparison; sp: SP; href: Hr
           <button className="btn">Filter</button>
         </form>
         {rows.length === 0 ? <Empty>No groups match this filter.</Empty> : (
-          <div className="max-h-[75vh] overflow-auto border-t border-slate-100">
+          <div className="max-h-[75vh] overflow-auto border-t border-zinc-100">
             <table className="data">
               <thead>
                 <tr>
                   <th>Result</th><th>Date</th><th>Site</th><th>Account</th>
                   <th className="num">Fills</th><th className="num">Litres dispensed</th><th className="num">Price</th><th className="num">Expected</th>
-                  <th className="border-l border-slate-200">Invoice</th><th className="num">Litres invoiced</th><th className="num">Price</th><th className="num">Invoiced excl.</th>
-                  <th className="num border-l border-slate-200">Litres diff.</th><th className="num">Amount diff.</th><th>Notes</th>
+                  <th className="border-l border-zinc-200">Invoice</th><th className="num">Litres invoiced</th><th className="num">Price</th><th className="num">Invoiced excl.</th>
+                  <th className="num border-l border-zinc-200">Litres diff.</th><th className="num">Amount diff.</th><th>Notes</th>
                 </tr>
               </thead>
               <tbody>
@@ -790,13 +790,13 @@ function Invoices({ data, sp, href }: { data: LoadedComparison; sp: SP; href: Hr
                     <td className="num">{fmtL(m.transactionLitres)}</td>
                     <td className="num">{m.transactionUnitPrice ? fmtR(m.transactionUnitPrice) : dash}</td>
                     <td className="num">{m.expectedAmount ? fmtR(m.expectedAmount, m.invoiceId ? m.amountDecimals : 2) : dash}</td>
-                    <td className="border-l border-slate-200">{m.invoiceId ? <Link className="font-medium" href={`/invoices/${m.invoiceId}`}>{m.invoiceNumber}</Link> : <span className="text-slate-400">none</span>}</td>
+                    <td className="border-l border-zinc-200">{m.invoiceId ? <Link className="font-medium" href={`/invoices/${m.invoiceId}`}>{m.invoiceNumber}</Link> : <span className="text-zinc-400">none</span>}</td>
                     <td className="num">{m.invoiceQuantity ? fmtL(m.invoiceQuantity) : dash}</td>
                     <td className="num">{m.invoiceUnitPrice ? fmtR(m.invoiceUnitPrice) : dash}</td>
                     <td className="num">{m.invoiceExclTotal ? fmtR(m.invoiceExclTotal, m.amountDecimals) : dash}</td>
-                    <td className="num border-l border-slate-200"><Diff v={m.litreVariance} /></td>
+                    <td className="num border-l border-zinc-200"><Diff v={m.litreVariance} /></td>
                     <td className="num">{m.amountVariance ? <span className={m.amountVariance.isZero() ? "" : "text-red-700"}>{fmtR(m.amountVariance, m.amountDecimals)}</span> : dash}</td>
-                    <td className="max-w-md text-xs text-slate-600">{m.diagnostics.map((d) => d.message).join(" ")}</td>
+                    <td className="max-w-md text-xs text-zinc-600">{m.diagnostics.map((d) => d.message).join(" ")}</td>
                   </tr>
                 ))}
               </tbody>
@@ -840,13 +840,13 @@ function Vehicles({ data, href }: { data: LoadedComparison; href: Href }) {
               return (
                 <tr key={v.regKey}>
                   <td><Link className="font-medium" href={href({ view: "vehicle", q: v.regKey })}>{v.registration}</Link></td>
-                  <td className="text-slate-600">{v.fleetNumber || <span className="text-slate-400">{v.vehicle}</span>}</td>
+                  <td className="text-zinc-600">{v.fleetNumber || <span className="text-zinc-400">{v.vehicle}</span>}</td>
                   <td className="num">{n(v.tms.count)}</td><td className="num">{fmtL(v.tms.litres)}</td>
                   <td className="num">{n(v.system.count)}</td><td className="num">{fmtL(v.system.litres)}</td>
                   <td className="num"><Diff v={v.difference} /></td>
-                  <td className="num">{v.gaps ? <span className="font-semibold text-red-700">{v.gaps}</span> : <span className="text-slate-400">0</span>}</td>
-                  <td className="num">{k ? <span className="font-semibold text-amber-700">{k}</span> : <span className="text-slate-400">0</span>}</td>
-                  <td className="text-xs text-slate-600">
+                  <td className="num">{v.gaps ? <span className="font-semibold text-red-700">{v.gaps}</span> : <span className="text-zinc-400">0</span>}</td>
+                  <td className="num">{k ? <span className="font-semibold text-amber-700">{k}</span> : <span className="text-zinc-400">0</span>}</td>
+                  <td className="text-xs text-zinc-600">
                     {LINK_STATUSES.filter((st) => v.statuses[st]).map((st, i) => (
                       <Fragment key={st}>{i > 0 && " · "}<span className={GAP_STATUSES.has(st) ? "text-red-700" : ""}>{`${LINK_LABEL[st]} ${v.statuses[st]}`}</span></Fragment>
                     ))}

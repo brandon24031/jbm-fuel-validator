@@ -39,7 +39,7 @@ export default async function ReferencePage({ searchParams }: { searchParams: Pr
 async function Suppliers() {
   const rows = await prisma.supplier.findMany({ orderBy: { name: "asc" } });
   const form = (s?: (typeof rows)[number]) => (
-    <form action={A.saveSupplierAction} className="grid items-end gap-2 border-b border-slate-100 py-2 md:grid-cols-[1.2fr_2fr_1fr_6rem_5rem_auto]">
+    <form action={A.saveSupplierAction} className="grid items-end gap-2 border-b border-zinc-100 py-2 md:grid-cols-[1.2fr_2fr_1fr_6rem_5rem_auto]">
       <input type="hidden" name="id" value={s?.id ?? ""} />
       <div><label className="label">Name</label><input name="name" className="input w-full" defaultValue={s?.name} required /></div>
       <div><label className="label">Names as printed on invoices (comma separated)</label><input name="nameAliases" className="input w-full" defaultValue={j(s?.nameAliases ?? [])} /></div>
@@ -51,9 +51,9 @@ async function Suppliers() {
   );
   return (
     <Card title="Suppliers">
-      <p className="mb-2 text-xs text-slate-500">Identified by the invoice VAT number. Decimals blank = as printed.</p>
+      <p className="mb-2 text-xs text-zinc-500">Identified by the invoice VAT number. Decimals blank = as printed.</p>
       {rows.map((s) => <div key={s.id}>{form(s)}</div>)}
-      <div className="mt-3 rounded bg-slate-50 px-2"><div className="pt-2 text-xs font-semibold">New supplier</div>{form()}</div>
+      <div className="mt-3 rounded bg-zinc-50 px-2"><div className="pt-2 text-xs font-semibold">New supplier</div>{form()}</div>
     </Card>
   );
 }
@@ -61,7 +61,7 @@ async function Suppliers() {
 async function Sites() {
   const [rows, suppliers] = await Promise.all([prisma.site.findMany({ orderBy: [{ needsSetup: "desc" }, { name: "asc" }], include: { mappingRules: { select: { profileCode: true, depotValue: true } } } }), prisma.supplier.findMany({ orderBy: { name: "asc" } })]);
   const form = (s?: (typeof rows)[number]) => (
-    <form action={A.saveSiteAction} className="grid items-end gap-2 border-b border-slate-100 py-2 md:grid-cols-[1fr_1fr_1.4fr_1.1fr_1.4fr_5rem_auto]">
+    <form action={A.saveSiteAction} className="grid items-end gap-2 border-b border-zinc-100 py-2 md:grid-cols-[1fr_1fr_1.4fr_1.1fr_1.4fr_5rem_auto]">
       <input type="hidden" name="id" value={s?.id ?? ""} />
       <div><label className="label">Name</label><input name="name" className="input w-full" defaultValue={s?.name} required /></div>
       <div><label className="label">Supplier</label><select name="supplierId" className="input w-full" defaultValue={s?.supplierId} required>{suppliers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></div>
@@ -74,15 +74,15 @@ async function Sites() {
   );
   return (
     <Card title="Sites">
-      <p className="mb-2 text-xs text-slate-500">TMS station names: comma-separated, as in the TMS export.</p>
+      <p className="mb-2 text-xs text-zinc-500">TMS station names: comma-separated, as in the TMS export.</p>
       {rows.map((s) => (
-        <div key={s.id} className={s.needsSetup ? "my-2 rounded-md border border-slate-200 border-l-[3px] border-l-amber-500 px-3" : ""}>
+        <div key={s.id} className={s.needsSetup ? "my-2 rounded-md border border-zinc-200 border-l-[3px] border-l-amber-500 px-3" : ""}>
           {s.needsSetup && (
             <div className="flex flex-wrap items-center gap-2 pt-2 text-xs">
               <Badge tone="amber">New</Badge>
-              <span className="text-slate-600">{`From ${s.discoveredFrom ?? "an import"}`}</span>
-              <span className="text-slate-400">·</span>
-              <span className="text-slate-600">or merge into</span>
+              <span className="text-zinc-600">{`From ${s.discoveredFrom ?? "an import"}`}</span>
+              <span className="text-zinc-400">·</span>
+              <span className="text-zinc-600">or merge into</span>
               <form action={A.mergeSiteAction} className="flex items-center gap-1">
                 <input type="hidden" name="id" value={s.id} />
                 <select name="intoId" className="input py-0.5 text-xs" defaultValue="" required>
@@ -94,10 +94,10 @@ async function Sites() {
             </div>
           )}
           {form(s)}
-          {s.mappingRules.length > 0 && <div className="-mt-1 pb-1 text-xs text-slate-500">Depots: {s.mappingRules.map((r) => `${r.profileCode} "${r.depotValue}"`).join(", ")}</div>}
+          {s.mappingRules.length > 0 && <div className="-mt-1 pb-1 text-xs text-zinc-500">Depots: {s.mappingRules.map((r) => `${r.profileCode} "${r.depotValue}"`).join(", ")}</div>}
         </div>
       ))}
-      <div className="mt-3 rounded bg-slate-50 px-2"><div className="pt-2 text-xs font-semibold">New site</div>{form()}</div>
+      <div className="mt-3 rounded bg-zinc-50 px-2"><div className="pt-2 text-xs font-semibold">New site</div>{form()}</div>
     </Card>
   );
 }
@@ -105,7 +105,7 @@ async function Sites() {
 async function Accounts() {
   const rows = await prisma.fleetAccount.findMany({ orderBy: { code: "asc" } });
   const form = (a?: (typeof rows)[number]) => (
-    <form action={A.saveAccountAction} className="grid items-end gap-2 border-b border-slate-100 py-2 md:grid-cols-[10rem_1fr_2fr_auto]">
+    <form action={A.saveAccountAction} className="grid items-end gap-2 border-b border-zinc-100 py-2 md:grid-cols-[10rem_1fr_2fr_auto]">
       <input type="hidden" name="id" value={a?.id ?? ""} />
       <div><label className="label">Code</label><input name="code" className="input w-full" defaultValue={a?.code} required /></div>
       <div><label className="label">Name</label><input name="name" className="input w-full" defaultValue={a?.name} required /></div>
@@ -115,9 +115,9 @@ async function Accounts() {
   );
   return (
     <Card title="Fleet accounts (how the supplier bills)">
-      <p className="mb-2 text-xs text-slate-500">Chosen by the invoice customer name; fleet group = account code.</p>
+      <p className="mb-2 text-xs text-zinc-500">Chosen by the invoice customer name; fleet group = account code.</p>
       {rows.map((a) => <div key={a.id}>{form(a)}</div>)}
-      <div className="mt-3 rounded bg-slate-50 px-2"><div className="pt-2 text-xs font-semibold">New account</div>{form()}</div>
+      <div className="mt-3 rounded bg-zinc-50 px-2"><div className="pt-2 text-xs font-semibold">New account</div>{form()}</div>
     </Card>
   );
 }
@@ -133,7 +133,7 @@ async function Mappings() {
   const norm = (s: string | null) => (s ?? "").trim().toUpperCase();
   const isMapped = (p: string, d: string, g: string | null) => rows.some((r) => r.profileCode === p && norm(r.depotValue) === norm(d) && (r.fleetGroup === null || norm(r.fleetGroup) === norm(g)));
   const form = (r?: (typeof rows)[number], preset?: { profileCode: string; depot: string }) => (
-    <form action={A.saveMappingAction} className="grid items-end gap-2 border-b border-slate-100 py-2 md:grid-cols-[6rem_1.4fr_9rem_1fr_9rem_5rem_1fr_auto_auto]">
+    <form action={A.saveMappingAction} className="grid items-end gap-2 border-b border-zinc-100 py-2 md:grid-cols-[6rem_1.4fr_9rem_1fr_9rem_5rem_1fr_auto_auto]">
       <input type="hidden" name="id" value={r?.id ?? ""} />
       <div><label className="label">Export</label><select name="profileCode" className="input w-full" defaultValue={r?.profileCode ?? preset?.profileCode}>{profiles.map((p) => <option key={p.code}>{p.code}</option>)}</select></div>
       <div><label className="label">Depot value in export</label><input name="depotValue" className="input w-full" defaultValue={r?.depotValue ?? preset?.depot} required /></div>
@@ -151,7 +151,7 @@ async function Mappings() {
     <>
       {unmapped.length > 0 && (
         <Card title={`Unmapped depots (${unmapped.length})`}>
-          <p className="mb-2 text-xs text-slate-500">Shown as not checked until mapped.</p>
+          <p className="mb-2 text-xs text-zinc-500">Shown as not checked until mapped.</p>
           {unmapped.map((u) => (
             <div key={`${u.profileCode}|${u.depot}|${u.fleetGroup}`}>
               <div className="flex items-center gap-2 pt-2 text-xs">
@@ -163,9 +163,9 @@ async function Mappings() {
         </Card>
       )}
       <Card title="Depot mappings">
-        <p className="mb-2 text-xs text-slate-500">Fleet-group rules win over any-group rules.</p>
+        <p className="mb-2 text-xs text-zinc-500">Fleet-group rules win over any-group rules.</p>
         {rows.map((r) => <div key={r.id}>{form(r)}</div>)}
-        <div className="mt-3 rounded bg-slate-50 px-2"><div className="pt-2 text-xs font-semibold">New mapping</div>{form()}</div>
+        <div className="mt-3 rounded bg-zinc-50 px-2"><div className="pt-2 text-xs font-semibold">New mapping</div>{form()}</div>
       </Card>
     </>
   );
@@ -178,7 +178,7 @@ async function Prices() {
     prisma.fleetAccount.findMany({ orderBy: { code: "asc" } }),
   ]);
   const form = (p?: (typeof rows)[number]) => (
-    <form action={A.saveContractPriceAction} className="grid items-end gap-2 border-b border-slate-100 py-2 md:grid-cols-[1fr_1fr_8rem_9rem_9rem_auto_auto]">
+    <form action={A.saveContractPriceAction} className="grid items-end gap-2 border-b border-zinc-100 py-2 md:grid-cols-[1fr_1fr_8rem_9rem_9rem_auto_auto]">
       <input type="hidden" name="id" value={p?.id ?? ""} />
       <div><label className="label">Site</label><select name="siteId" className="input w-full" defaultValue={p?.siteId}>{sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>
       <div><label className="label">Account</label><select name="accountId" className="input w-full" defaultValue={p?.accountId}>{accounts.map((a) => <option key={a.id} value={a.id}>{a.code}</option>)}</select></div>
@@ -191,9 +191,9 @@ async function Prices() {
   );
   return (
     <Card title="Contract prices">
-      <p className="mb-2 text-xs text-slate-500">Prices for the same site and account may not overlap.</p>
+      <p className="mb-2 text-xs text-zinc-500">Prices for the same site and account may not overlap.</p>
       {rows.map((p) => <div key={p.id}>{form(p)}</div>)}
-      <div className="mt-3 rounded bg-slate-50 px-2"><div className="pt-2 text-xs font-semibold">New price</div>{form()}</div>
+      <div className="mt-3 rounded bg-zinc-50 px-2"><div className="pt-2 text-xs font-semibold">New price</div>{form()}</div>
     </Card>
   );
 }
@@ -205,7 +205,7 @@ async function Split() {
     listUncategorised(),
   ]);
   const catForm = (c?: (typeof cats)[number]) => (
-    <form action={A.saveCategoryAction} className="grid items-end gap-2 border-b border-slate-100 py-2 md:grid-cols-[1fr_6rem_auto_auto]">
+    <form action={A.saveCategoryAction} className="grid items-end gap-2 border-b border-zinc-100 py-2 md:grid-cols-[1fr_6rem_auto_auto]">
       <input type="hidden" name="id" value={c?.id ?? ""} />
       <div><label className="label">Category</label><input name="name" className="input w-full" defaultValue={c?.name} required /></div>
       <div><label className="label">Order</label><input name="sortOrder" type="number" className="input w-full" defaultValue={c?.sortOrder ?? cats.length} /></div>
@@ -214,7 +214,7 @@ async function Split() {
     </form>
   );
   const ruleForm = (r?: (typeof rules)[number]) => (
-    <form action={A.saveCategoryRuleAction} className="grid items-end gap-2 border-b border-slate-100 py-2 md:grid-cols-[5rem_9rem_9rem_1fr_1fr_auto_auto]">
+    <form action={A.saveCategoryRuleAction} className="grid items-end gap-2 border-b border-zinc-100 py-2 md:grid-cols-[5rem_9rem_9rem_1fr_1fr_auto_auto]">
       <input type="hidden" name="id" value={r?.id ?? ""} />
       <div><label className="label">Order</label><input name="sortOrder" type="number" className="input w-full" defaultValue={r?.sortOrder ?? (rules.at(-1)?.sortOrder ?? 0) + 1} /></div>
       <div><label className="label">Field</label><select name="field" className="input w-full" defaultValue={r?.field ?? "vehicle"}><option value="fleetGroup">Fleet group</option><option value="vehicle">Vehicle / unit</option><option value="registration">Registration</option><option value="depot">Depot</option></select></div>
@@ -243,14 +243,14 @@ async function Split() {
       )}
       <Card title="Fuel categories">
         {cats.map((c) => <div key={c.id}>{catForm(c)}</div>)}
-        <div className="mt-3 rounded bg-slate-50 px-2"><div className="pt-2 text-xs font-semibold">New category</div>{catForm()}</div>
+        <div className="mt-3 rounded bg-zinc-50 px-2"><div className="pt-2 text-xs font-semibold">New category</div>{catForm()}</div>
       </Card>
       <Card title="Category rules">
-        <p className="mb-2 text-xs text-slate-500">
+        <p className="mb-2 text-xs text-zinc-500">
           First matching rule wins; no match = Uncategorised.
         </p>
         {rules.map((r) => <div key={r.id}>{ruleForm(r)}</div>)}
-        <div className="mt-3 rounded bg-slate-50 px-2"><div className="pt-2 text-xs font-semibold">New rule</div>{ruleForm()}</div>
+        <div className="mt-3 rounded bg-zinc-50 px-2"><div className="pt-2 text-xs font-semibold">New rule</div>{ruleForm()}</div>
       </Card>
     </>
   );
@@ -261,7 +261,7 @@ async function JsonConfigs({ kind }: { kind: "profile" | "template" }) {
     ? (await prisma.exportProfile.findMany({ orderBy: { code: "asc" } })).map((r) => ({ ...r, sortOrder: 0 }))
     : await prisma.invoiceTemplate.findMany({ orderBy: { sortOrder: "asc" } });
   const form = (r?: (typeof rows)[number]) => (
-    <form action={A.saveJsonConfigAction} className="space-y-2 border-b border-slate-200 py-3">
+    <form action={A.saveJsonConfigAction} className="space-y-2 border-b border-zinc-200 py-3">
       <input type="hidden" name="kind" value={kind} />
       <div className="flex flex-wrap items-end gap-2">
         <div><label className="label">Code</label><input name="code" className="input" defaultValue={r?.code} readOnly={!!r} required /></div>
@@ -275,7 +275,7 @@ async function JsonConfigs({ kind }: { kind: "profile" | "template" }) {
   );
   return (
     <Card title={kind === "profile" ? "Export profiles (CSV layouts)" : "Invoice templates (PDF layouts)"}>
-      <p className="mb-2 text-xs text-slate-500">
+      <p className="mb-2 text-xs text-zinc-500">
         {kind === "profile"
           ? "Recognised by its exact header row."
           : "Tried in order on every PDF page."}

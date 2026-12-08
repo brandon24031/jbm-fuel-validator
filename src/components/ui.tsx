@@ -6,7 +6,7 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div>
         <h1 className="text-[22px] leading-tight font-semibold tracking-[-0.01em]">{title}</h1>
-        {subtitle && <div className="mt-1 text-[13px] text-slate-500">{subtitle}</div>}
+        {subtitle && <div className="mt-1 text-[13px] text-zinc-500">{subtitle}</div>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -19,7 +19,7 @@ export function Card({ title, children, actions, className = "", flush = false }
       {(title || actions) && (
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3 pb-2">
           <h2 className="text-[13px] font-semibold">{title}</h2>
-          {actions && <div className="text-xs text-slate-500">{actions}</div>}
+          {actions && <div className="text-xs text-zinc-500">{actions}</div>}
         </div>
       )}
       <div className={flush ? "pb-1" : "px-4 pb-4"}>{children}</div>
@@ -32,7 +32,7 @@ const TONES = {
   amber: "bg-amber-50 text-amber-800 ring-amber-600/25",
   red: "bg-red-50 text-red-800 ring-red-600/20",
   blue: "bg-blue-50 text-blue-800 ring-blue-600/20",
-  gray: "bg-slate-50 text-slate-600 ring-slate-500/20",
+  gray: "bg-zinc-50 text-zinc-600 ring-zinc-500/20",
 } as const;
 export type Tone = keyof typeof TONES;
 
@@ -76,7 +76,7 @@ export function Stat({ label, value, tone }: { label: string; value: ReactNode; 
   const color = tone === "green" ? "text-green-700" : tone === "red" ? "text-red-700" : tone === "amber" ? "text-amber-700" : "";
   return (
     <div className="card px-4 py-3">
-      <div className="text-xs text-slate-500">{label}</div>
+      <div className="text-xs text-zinc-500">{label}</div>
       <div className={`tnum mt-1 text-lg font-semibold ${color}`}>{value}</div>
     </div>
   );
@@ -85,18 +85,18 @@ export function Stat({ label, value, tone }: { label: string; value: ReactNode; 
 /** A row of key figures in one panel, separated by hairlines (not a card per figure). */
 export function Metrics({ items }: { items: { label: string; value: ReactNode; sub?: ReactNode; tone?: "red" | "amber" | "green"; href?: string }[] }) {
   return (
-    <div className="card mb-5 grid grid-cols-2 divide-slate-200 max-lg:gap-y-px lg:grid-cols-4 lg:divide-x">
+    <div className="card mb-5 grid grid-cols-2 divide-zinc-200 max-lg:gap-y-px lg:grid-cols-4 lg:divide-x">
       {items.map((m) => {
         const color = m.tone === "red" ? "text-red-700" : m.tone === "amber" ? "text-amber-700" : m.tone === "green" ? "text-green-700" : "text-ink";
         const body = (
           <>
-            <div className="text-xs text-slate-500">{m.label}</div>
+            <div className="text-xs text-zinc-500">{m.label}</div>
             <div className={`tnum mt-1 text-2xl leading-none font-semibold tracking-[-0.01em] ${color}`}>{m.value}</div>
-            {m.sub && <div className="tnum mt-1.5 text-xs text-slate-500">{m.sub}</div>}
+            {m.sub && <div className="tnum mt-1.5 text-xs text-zinc-500">{m.sub}</div>}
           </>
         );
         return m.href ? (
-          <Link key={m.label} href={m.href} className="block px-4 py-3.5 transition-colors first:rounded-l-lg last:rounded-r-lg hover:bg-slate-50">{body}</Link>
+          <Link key={m.label} href={m.href} className="block px-4 py-3.5 transition-colors first:rounded-l-lg last:rounded-r-lg hover:bg-zinc-50">{body}</Link>
         ) : (
           <div key={m.label} className="px-4 py-3.5">{body}</div>
         );
@@ -106,21 +106,21 @@ export function Metrics({ items }: { items: { label: string; value: ReactNode; s
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <div className="py-8 text-center text-[13px] text-slate-500">{children}</div>;
+  return <div className="py-8 text-center text-[13px] text-zinc-500">{children}</div>;
 }
 
 export function Tabs({ tabs, active }: { tabs: { key: string; label: string; href: string; count?: number; tone?: "red" | "amber" }[]; active: string }) {
   return (
-    <div className="mb-4 flex gap-5 overflow-x-auto border-b border-slate-200">
+    <div className="mb-4 flex gap-5 overflow-x-auto border-b border-zinc-200">
       {tabs.map((t) => (
         <Link
           key={t.key}
           href={t.href}
           aria-current={t.key === active ? "page" : undefined}
-          className={`-mb-px flex items-center gap-1.5 border-b-2 pt-1 pb-2 text-[13px] whitespace-nowrap transition-colors ${t.key === active ? "border-brand font-semibold text-ink" : "border-transparent text-slate-500 hover:text-ink"}`}
+          className={`-mb-px flex items-center gap-1.5 border-b-2 pt-1 pb-2 text-[13px] whitespace-nowrap transition-colors ${t.key === active ? "border-accent font-semibold text-ink" : "border-transparent text-zinc-500 hover:text-ink"}`}
         >
           {t.label}
-          {!!t.count && <span className={`tnum rounded px-1.5 text-[11px] font-semibold ${t.tone === "red" ? "bg-red-50 text-red-700" : t.tone === "amber" ? "bg-amber-50 text-amber-800" : "bg-slate-100 text-slate-600"}`}>{t.count.toLocaleString("en-ZA")}</span>}
+          {!!t.count && <span className={`tnum rounded px-1.5 text-[11px] font-semibold ${t.tone === "red" ? "bg-red-50 text-red-700" : t.tone === "amber" ? "bg-amber-50 text-amber-800" : "bg-zinc-100 text-zinc-600"}`}>{t.count.toLocaleString("en-ZA")}</span>}
         </Link>
       ))}
     </div>

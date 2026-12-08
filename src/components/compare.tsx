@@ -59,8 +59,8 @@ export const CHECK_HELP: Record<CheckKind, string> = {
 
 /** Signed litres, coloured when not zero. */
 export function Diff({ v, dp = 2 }: { v: Tally["litres"] | null | undefined; dp?: number }) {
-  if (v == null) return <span className="text-slate-400">—</span>;
+  if (v == null) return <span className="text-zinc-400">—</span>;
   const zero = v.toDecimalPlaces(dp).isZero();
   const s = fmtL(v);
-  return <span className={zero ? "text-slate-500" : v.isNegative() ? "text-red-700" : "text-amber-700"}>{zero ? "0.00" : v.isNegative() ? s : `+${s}`}</span>;
+  return <span className={zero ? "text-zinc-500" : v.isNegative() ? "text-red-700" : "text-amber-700"}>{zero ? "0.00" : v.isNegative() ? s : `+${s}`}</span>;
 }

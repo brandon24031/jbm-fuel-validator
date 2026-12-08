@@ -36,7 +36,7 @@ export default async function ImportsPage() {
             ))}
           </tbody>
         </table>
-        <p className="mt-2 text-xs text-slate-500">Next: <Link className="underline" href="/invoices">invoices</Link>, then the <Link className="underline" href="/">Comparison</Link>.</p>
+        <p className="mt-2 text-xs text-zinc-500">Next: <Link className="underline" href="/invoices">invoices</Link>, then the <Link className="underline" href="/">Comparison</Link>.</p>
       </Card>
       <Card title="Import history">
         {files.length === 0 ? <Empty>No exports imported yet.</Empty> : (

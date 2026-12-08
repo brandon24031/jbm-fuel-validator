@@ -38,13 +38,13 @@ export default async function InvoiceDetail({ params }: { params: Promise<{ id: 
         <div>
           <Card title="Header">
             <dl className="grid grid-cols-[10rem_1fr] gap-y-1 text-sm">
-              <dt className="text-slate-500">Document</dt><dd>{inv.documentTitle}</dd>
-              <dt className="text-slate-500">Date / due</dt><dd>{inv.date} / {inv.dueDate ?? "—"}</dd>
-              <dt className="text-slate-500">Reference</dt><dd>{inv.reference}</dd>
-              <dt className="text-slate-500">Supplier</dt><dd>{inv.supplierName} (VAT {inv.supplierVatNumber ?? "—"})</dd>
-              <dt className="text-slate-500">Customer</dt><dd>{inv.customerName}{inv.customerVatNumber ? ` (VAT ${inv.customerVatNumber})` : ""}</dd>
-              <dt className="text-slate-500">Source</dt><dd>{inv.importFile ? <>{inv.importFile.originalName}, page {inv.sourcePages.join(", ")}</> : "Manual entry"}</dd>
-              <dt className="text-slate-500">Matched to</dt>
+              <dt className="text-zinc-500">Document</dt><dd>{inv.documentTitle}</dd>
+              <dt className="text-zinc-500">Date / due</dt><dd>{inv.date} / {inv.dueDate ?? "—"}</dd>
+              <dt className="text-zinc-500">Reference</dt><dd>{inv.reference}</dd>
+              <dt className="text-zinc-500">Supplier</dt><dd>{inv.supplierName} (VAT {inv.supplierVatNumber ?? "—"})</dd>
+              <dt className="text-zinc-500">Customer</dt><dd>{inv.customerName}{inv.customerVatNumber ? ` (VAT ${inv.customerVatNumber})` : ""}</dd>
+              <dt className="text-zinc-500">Source</dt><dd>{inv.importFile ? <>{inv.importFile.originalName}, page {inv.sourcePages.join(", ")}</> : "Manual entry"}</dd>
+              <dt className="text-zinc-500">Matched to</dt>
               <dd>
                 {name(ref.suppliers, res.supplierId)} / {name(ref.sites, res.siteId)} / {name(ref.accounts, res.accountId)}
                 {!res.ok && <div className="text-red-700">{res.errors.join("; ")}. Fix this under Reference data.</div>}
@@ -71,14 +71,14 @@ export default async function InvoiceDetail({ params }: { params: Promise<{ id: 
           <Card title="Independent AI read">
             <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
               <StatusBadge status={inv.crossCheckStatus} />
-              {cc?.model && <span className="text-slate-600">{cc.model}</span>}
-              {cc?.at && <span className="text-slate-500">{dt(new Date(cc.at))}</span>}
-              {!!cc?.attempts && <span className="text-slate-500">attempt {cc.attempts}</span>}
+              {cc?.model && <span className="text-zinc-600">{cc.model}</span>}
+              {cc?.at && <span className="text-zinc-500">{dt(new Date(cc.at))}</span>}
+              {!!cc?.attempts && <span className="text-zinc-500">attempt {cc.attempts}</span>}
             </div>
             {inv.crossCheckStatus === "AGREED" && <p className="text-sm text-green-800">AI read agrees on every field.</p>}
             {inv.crossCheckStatus === "PENDING" && <p className="text-sm text-amber-800">AI check queued.{cc?.error ? ` Last attempt failed: ${cc.error}` : ""}</p>}
             {inv.crossCheckStatus === "FAILED" && <p className="text-sm text-red-800">AI check failed: {cc?.error}</p>}
-            {inv.crossCheckStatus === "SKIPPED" && <p className="text-sm text-slate-600">Not cross-checked.</p>}
+            {inv.crossCheckStatus === "SKIPPED" && <p className="text-sm text-zinc-600">Not cross-checked.</p>}
             {inv.crossCheckStatus === "DISAGREED" && (
               <>
                 <p className="mb-2 text-sm text-red-800">AI read these fields differently. Confirming needs a note.</p>
@@ -120,7 +120,7 @@ export default async function InvoiceDetail({ params }: { params: Promise<{ id: 
             </Card>
           )}
           <Card title="Review">
-            {inv.reviewedBy && <p className="mb-3 text-sm text-slate-600">Last review: {inv.reviewStatus} by {inv.reviewedBy}, {dt(inv.reviewedAt)}{inv.reviewNote ? `: "${inv.reviewNote}"` : ""}</p>}
+            {inv.reviewedBy && <p className="mb-3 text-sm text-zinc-600">Last review: {inv.reviewStatus} by {inv.reviewedBy}, {dt(inv.reviewedAt)}{inv.reviewNote ? `: "${inv.reviewNote}"` : ""}</p>}
             {canReview ? (
               <form action={reviewInvoiceAction} className="space-y-3">
                 <input type="hidden" name="id" value={inv.id} />
@@ -135,7 +135,7 @@ export default async function InvoiceDetail({ params }: { params: Promise<{ id: 
                 </div>
                 {activeOthers.length > 0 && <p className="text-xs text-amber-800"><Badge tone="amber">Version conflict</Badge> Issued more than once with different contents: choose the version to use.</p>}
               </form>
-            ) : <p className="text-sm text-slate-500">{inv.reviewStatus === "PENDING" ? "Waiting for a reviewer." : "No further review actions."}</p>}
+            ) : <p className="text-sm text-zinc-500">{inv.reviewStatus === "PENDING" ? "Waiting for a reviewer." : "No further review actions."}</p>}
           </Card>
         </div>
         <div>
@@ -143,7 +143,7 @@ export default async function InvoiceDetail({ params }: { params: Promise<{ id: 
             <div className="card sticky top-4 h-[85vh] overflow-hidden">
               <iframe src={pdfUrl} className="h-full w-full" title="Invoice PDF" />
             </div>
-          ) : <Card><p className="text-sm text-slate-500">No PDF: entered manually.</p></Card>}
+          ) : <Card><p className="text-sm text-zinc-500">No PDF: entered manually.</p></Card>}
         </div>
       </div>
     </>

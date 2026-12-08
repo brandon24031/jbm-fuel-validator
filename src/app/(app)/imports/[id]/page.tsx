@@ -64,7 +64,7 @@ async function TmsImportDetail({ id }: { id: string }) {
         actions={<a className="btn btn-secondary" href={`/api/files/${f.id}?download`}>Download original</a>}
       />
       {count < f.rowCount && (
-        <div className="mb-4 rounded-md border border-slate-300 bg-slate-50 px-4 py-2.5 text-sm">
+        <div className="mb-4 rounded-md border border-zinc-300 bg-zinc-50 px-4 py-2.5 text-sm">
           {count === 0 ? "All fills from this file" : `${f.rowCount - count} fill(s) from this file`} have been replaced by a later TMS import covering the same dates.
         </div>
       )}
@@ -106,7 +106,7 @@ function OrderImportDetail({ f, count, rows, range, issues }: { f: DbImportFile;
         actions={<a className="btn btn-secondary" href={`/api/files/${f.id}?download`}>Download original</a>}
       />
       {count < f.insertedCount && (
-        <div className="mb-4 rounded-md border border-slate-300 bg-slate-50 px-4 py-2.5 text-sm">{f.insertedCount - count} order record(s) from this file were replaced by a later import.</div>
+        <div className="mb-4 rounded-md border border-zinc-300 bg-zinc-50 px-4 py-2.5 text-sm">{f.insertedCount - count} order record(s) from this file were replaced by a later import.</div>
       )}
       {issues.length > 0 && (
         <Card title={`Import notes (${issues.length})`}>
@@ -123,7 +123,7 @@ function OrderImportDetail({ f, count, rows, range, issues }: { f: DbImportFile;
               {rows.map((t) => (
                 <tr key={t.id}>
                   <td>{t.sourceRow}</td><td>{t.dateTime.replace("T", " ")}</td><td>{t.orderNumber}</td><td>{t.subcontractor}</td><td>{t.registration}</td><td>{t.orderStatus}</td>
-                  <td className="num">{t.orderedLitres ? fmtL(t.orderedLitres) : ""}</td><td>{t.transactionRef ?? <span className="text-slate-500">not filled</span>}</td>
+                  <td className="num">{t.orderedLitres ? fmtL(t.orderedLitres) : ""}</td><td>{t.transactionRef ?? <span className="text-zinc-500">not filled</span>}</td>
                   <td className="num">{t.transactionRef ? fmtL(t.litres) : ""}</td><td>{t.station}</td>
                 </tr>
               ))}

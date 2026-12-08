@@ -11,7 +11,7 @@ export default async function PasswordPage() {
     <>
       <PageHeader title="Change password" subtitle={user.mustChangePassword ? "You must set a new password before continuing." : undefined} />
       <Card>
-        <p className="mb-4 text-sm text-slate-600">At least {minPasswordLength} characters, with letters and numbers.</p>
+        <p className="mb-4 text-sm text-zinc-600">At least {minPasswordLength} characters, with letters and numbers.</p>
         <form action={changePasswordAction} className="max-w-sm space-y-3">
           <div><label className="label">Current password</label><input name="current" type="password" className="input w-full" autoComplete="current-password" required /></div>
           <div><label className="label">New password</label><input name="next" type="password" className="input w-full" autoComplete="new-password" required /></div>
