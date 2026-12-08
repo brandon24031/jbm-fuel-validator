@@ -118,6 +118,15 @@ export interface SubcontractorRow {
   openOrderedLitres: Decimal;
 }
 
+export interface TxCategory {
+  categoryId: string;
+  name: string;
+  /** The category rule that placed it, or the TMS order that made it a subcontractor fill */
+  reason: string;
+  /** Subcontractor of the TMS order it is linked to (null when not linked to one) */
+  subcontractor: string | null;
+}
+
 /** One fuel-split category over the period's pump transactions (rules under Reference data -> Fuel split). */
 export interface SplitRow {
   categoryId: string;
@@ -142,6 +151,8 @@ export interface Comparison {
   checks: Check[];
   /** TMS / pump record id -> the check it is part of */
   checkOf: Map<string, Check>;
+  /** Fuel-split category of every pump transaction in the period, and why */
+  txCategory: Map<string, TxCategory>;
   summary: {
     checks: Record<CheckKind, number>;
     tms: Tally;
@@ -376,8 +387,17 @@ export function compare(input: ComparisonInput): Comparison {
   const split = new Map<string, SplitRow>(
     splitIds.map((id) => [id, { categoryId: id, name: input.reference.categories.find((c) => c.id === id)?.name ?? UNCATEGORISED_NAME, count: 0, litres: ZERO, amount: ZERO, invoicedLitres: ZERO }]),
   );
+  const txCategory = new Map<string, TxCategory>();
+  const ruleText = (id: string | null) => {
+    const r = input.reference.categoryRules.find((x) => x.id === id);
+    return r ? `${r.field} ${r.operator} "${r.value}"` : "no rule matches";
+  };
   for (const t of txIn) {
-    const r = split.get(subcontractorTx.has(t.id) ? SUBCONTRACTOR_CATEGORY_ID : categorize(t, input.reference).categoryId) ?? split.get(UNCATEGORISED)!;
+    const viaOrder = subcontractorTx.has(t.id);
+    const cat = viaOrder ? null : categorize(t, input.reference);
+    const r = split.get(viaOrder ? SUBCONTRACTOR_CATEGORY_ID : cat!.categoryId) ?? split.get(UNCATEGORISED)!;
+    const order = viaOrder ? linkOfTx.get(t.id)!.tmsIds.map((id) => tmsById.get(id)!.order).find((o) => isSubcontractor(o)) : null;
+    txCategory.set(t.id, { categoryId: r.categoryId, name: r.name, reason: viaOrder ? `TMS order ${order?.number ?? ""} (${order?.subcontractor ?? ""})` : ruleText(cat!.ruleId), subcontractor: order?.subcontractor ?? null });
     r.count++;
     r.litres = r.litres.plus(t.litres);
     r.amount = r.amount.plus(t.amount);
@@ -391,6 +411,7 @@ export function compare(input: ComparisonInput): Comparison {
   if (!sumT(tmsByStatus).eq(tmsTotal.litres)) failures.push("TMS litres by status do not add up to the TMS total");
   if (!sumT(systemByStatus).eq(systemTotal.litres)) failures.push("FMS/RPS litres by status do not add up to the FMS/RPS total");
   if (!sumT(systemByInvoice).eq(systemTotal.litres)) failures.push("FMS/RPS litres by invoice stage do not add up to the FMS/RPS total");
+  if (txCategory.size !== txIn.length) failures.push("Not every FMS/RPS transaction of the period has a fuel-split category");
   const missingInvoiceStage = txIn.filter((t) => !txInvoice.has(t.id)).length;
   if (missingInvoiceStage) failures.push(`${missingInvoiceStage} FMS/RPS transaction(s) have no invoice-stage result`);
 
@@ -404,6 +425,7 @@ export function compare(input: ComparisonInput): Comparison {
     groupByKey,
     checks,
     checkOf,
+    txCategory,
     summary: {
       checks: checkCounts,
       tms: tmsTotal,

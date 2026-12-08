@@ -108,6 +108,10 @@ describe("TMS against FMS/RPS matching", () => {
     expect(r.links[0]!.status).toBe("MATCHED");
     expect(r.links[0]!.flags).toEqual(["STATION_DIFFERS"]);
   });
+  it("a fill with no real station in the TMS (\"Default Station\", blank) and no pump record is a gap, never 'other station'", () => {
+    const r = run([tms("H8", "2026-11-27", "300", "Default Station"), tms("H8", "2026-11-27", "120", " "), tms("H8", "2026-11-28", "250", "Default Station")], [pump("H8", "2026-11-28", "250.2", "10:00:00", "Middelburg")]);
+    expect(r.links.map((l) => [l.status, l.flags.join()]).sort()).toEqual([["MATCHED", "STATION_UNKNOWN"], ["NOT_IN_EXPORTS", "STATION_UNKNOWN"], ["NOT_IN_EXPORTS", "STATION_UNKNOWN"]]);
+  });
   it("lets records just outside the period partner ones inside it, but never reports outside records alone", () => {
     const r = run([tms("E5", "2026-11-28", "300"), tms("E5", "2026-11-30", "50")], [pump("E5", "2026-11-29", "300.2"), pump("E5", "2026-11-25", "70")]);
     expect(statuses(r)).toEqual(["MATCHED_DATE"]);
@@ -171,15 +175,16 @@ describe.skipIf(!HAS_TMS)("golden: sample TMS against the November exports and i
     expect(count("MATCHED_DATE")).toBe(20);
     expect(count("MATCHED_SPLIT")).toBe(10);
     expect(count("LITRES_DIFFER")).toBe(18);
-    expect(count("NOT_IN_EXPORTS")).toBe(4);
-    expect(count("OTHER_STATION")).toBe(100);
+    // includes 1 "Default Station" fill with no pump record: no station in the TMS is a gap, never "other station"
+    expect(count("NOT_IN_EXPORTS")).toBe(5);
+    expect(count("OTHER_STATION")).toBe(99);
     expect(count("NOT_IN_TMS")).toBe(96);
     // includes the Deal Party PE fill of 27/11 (light vehicles the TMS does not track)
     expect(count("VEHICLE_NOT_IN_TMS")).toBe(67);
     const split = c.links.find((l) => l.status === "MATCHED_SPLIT" && l.regKey === "DGY267NC")!;
     expect([split.tmsLitres.toFixed(), split.systemLitres.toFixed()]).toEqual(["250", "250.07"]);
-    // Every Izusa Depo fill with no pump record is "other station", never a gap.
-    expect(c.links.filter((l) => l.status === "NOT_IN_EXPORTS").every((l) => c.tmsById.get(l.tmsIds[0]!)!.station.startsWith("JBM"))).toBe(true);
+    // Every Izusa Depo fill with no pump record is "other station", never a gap; a gap is at a JBM station or has no station.
+    expect(c.links.filter((l) => l.status === "NOT_IN_EXPORTS").every((l) => c.tmsById.get(l.tmsIds[0]!)!.station.startsWith("JBM") || l.flags.includes("STATION_UNKNOWN"))).toBe(true);
   });
 
   it("compares the whole of November: every record once, 95% of TMS fills at JBM stations matched", () => {
@@ -187,7 +192,7 @@ describe.skipIf(!HAS_TMS)("golden: sample TMS against the November exports and i
     expect(c.integrity).toEqual({ ok: true, failures: [] });
     expect([c.summary.tms.count, c.summary.system.count]).toEqual([3631, 3800]);
     const l = c.summary.linksByStatus;
-    expect([l.MATCHED, l.MATCHED_DATE, l.MATCHED_SPLIT, l.LITRES_DIFFER, l.NOT_IN_EXPORTS, l.OTHER_STATION, l.NOT_IN_TMS, l.VEHICLE_NOT_IN_TMS]).toEqual([2477, 77, 56, 88, 38, 895, 551, 495]);
+    expect([l.MATCHED, l.MATCHED_DATE, l.MATCHED_SPLIT, l.LITRES_DIFFER, l.NOT_IN_EXPORTS, l.OTHER_STATION, l.NOT_IN_TMS, l.VEHICLE_NOT_IN_TMS]).toEqual([2477, 77, 56, 88, 53, 880, 551, 495]);
     // Middelburg moved from FMS ("Middelburg Truckstop") to RPS on 20/11: both are the Middelburg site and both match the TMS.
     const mt = c.bySite.find((r) => r.depot === "Middelburg Truckstop")!;
     expect(mt.siteId).toBe("MIDDELBURG");

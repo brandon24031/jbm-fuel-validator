@@ -77,20 +77,22 @@ fills are corrected there), so a corrected export can simply be imported again.
 | Matched, date differs | litres within the tolerance, dates up to N days apart (default 1) |
 | Matched, split fill | one fill = 2..3 records on the other side, totals within the tolerance |
 | Litres differ *(gap)* | same vehicle, same day, litres further apart than the tolerance |
-| Missing in FMS/RPS *(gap)* | TMS fill at a station that is an FMS/RPS site, no pump record |
+| Missing in FMS/RPS *(gap)* | TMS fill at a station that is an FMS/RPS site, or with no station ("Default Station", blank), no pump record |
 | Missing in TMS *(gap)* | pump record for a vehicle the TMS tracks, no TMS fill |
 | Station has no FMS/RPS export | TMS fill at a station no FMS/RPS export covers (e.g. Izusa Depo): not compared |
 | Vehicle not tracked in TMS | pump record for a vehicle the TMS never records (equipment, bowsers): not compared |
 | Order not filled | subcontractor order with no fill: not compared |
 
-Only the days both the TMS and FMS/RPS have data for are compared: asking for 01/11–01/12 when the TMS ends on
+Only the days the TMS and every FMS/RPS export (FMS, RPS) have data for are compared: asking for 01/11–01/12 when the TMS ends on
 30/11 compares 01/11–30/11 and says so (otherwise every pump fill of 01/12 would look missing in TMS). The overview
 shows each step as one table in which every record of the period is in exactly one row, so the rows add up to the
 totals. At the invoice step a day outside the loaded invoices (first to last confirmed invoice date) is *No invoices
 loaded for the day*, never *Not invoiced*; invoiced − dispensed is shown for the invoiced groups only.
 
 The TMS station is not used to match (drivers sometimes pick the wrong one); a matched line whose station is not the
-pump's site is flagged. Which TMS station is which site: Reference data → Sites → *TMS station names*. Tolerance,
+pump's site is flagged. "Default Station" is the TMS placeholder for no station picked: never a site, and such a
+fill with no pump record is a gap. A pump fill missing in the TMS next to an unfilled order of the same vehicle (within
+the date window) is flagged on both lines, never linked. Which TMS station is which site: Reference data → Sites → *TMS station names*. Tolerance,
 days apart and split size: Settings → Comparison.
 
 **Subcontractor orders (TMS diesel order export).** Subcontractors fill on our FMS / RPS accounts (Subcontractors
@@ -128,11 +130,27 @@ its checks marked.
 against confirmed invoice lines); each pump transaction carries its group's result into Step 1's lines.
 
 Views: overview (key figures, gaps per day, checks, the two step tables, fuel split, day by day, by TMS station, by
-depot), checks, every line with filters (gaps by default), invoice groups, vehicles, vehicle timeline. **Export Excel**
-gives the same as sheets (Summary, Day by day, Checks, Gaps, All lines,
-Invoice groups, Vehicles, TMS stations, Fuel split, Subcontractors, FMS-RPS depots). Self-checks: every record in the period is in exactly one
-line, totals tie, and the result is the same whatever order the rows arrive in (tests/compare.test.ts, including a
-golden run on the sample TMS export over the whole of November).
+depot), checks, every line with filters (gaps by default), invoice groups, vehicles, vehicle timeline. Self-checks: every
+record in the period is in exactly one line, totals tie, and the result is the same whatever order the rows arrive in
+(tests/compare.test.ts, including a golden run on the sample TMS export over the whole of November).
+tests/independent.test.ts re-checks the November sample without the matcher: every line's result re-derived from its
+own records, every total recomputed from the files, a search for any missed match (1 to 1 and 2–3 part splits), and
+the AFB order numbers printed on FMS records against the TMS order links.
+
+**Reports** (menu → Reports, `/api/reports/<kind>?from=&to=`, permission *reports.export*; `src/lib/server/reports/compareExcel.ts`).
+Every report opens with the period, who generated it and the self-check result; a line that pairs a record inside the
+period with one outside it says so in *Outside period*.
+
+| Report | Sheets |
+|---|---|
+| Full comparison (also *Export Excel* on the comparison) | all of the sheets below, plus Day by day, All lines, Vehicles, TMS stations, FMS-RPS depots |
+| Gaps and checks | Gaps, Checks, Invoice gaps, Exceptions (errors and warnings) |
+| Invoice reconciliation | By site (dispensed / invoiced / differences per site and account), Invoices (one row each, with result), Invoice groups, Exceptions |
+| Fuel split | Summary per category, Fuel split by site, Transactions (every pump transaction with its category and why) |
+| Subcontractor fuel | per subcontractor: fills, litres, amount; every fill; orders by subcontractor; order lines |
+| Vehicles | per vehicle; every line sorted by vehicle; checks |
+
+Each also has a *Data* sheet: source coverage, record counts, the settings used and the self-checks.
 
 ## The invoice step (how pump transactions are checked against invoices)
 1. Transactions are dated by the export profile's timestamp (RPS: *Dispensed At*), mapped depot → site and fleet

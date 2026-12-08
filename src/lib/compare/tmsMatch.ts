@@ -53,9 +53,19 @@ export const LINK_LABEL: Record<LinkStatus, string> = {
   ORDER_OPEN: "Order not filled",
 };
 
-/** STATION_DIFFERS: TMS station is not the pump's site. REG_DIFFERS: order linked to a transaction for another
- * registration. REF_CONFLICT: the transaction on an order matches several pump records, or another order already has it. */
-export type LinkFlag = "STATION_DIFFERS" | "REG_DIFFERS" | "REF_CONFLICT";
+/** STATION_DIFFERS: TMS station is not the pump's site. STATION_UNKNOWN: the TMS has no real station ("Default
+ * Station" or blank), so a fill with no pump record is a gap, never "station has no export". REG_DIFFERS: order linked
+ * to a transaction for another registration. REF_CONFLICT: the transaction on an order matches several pump records,
+ * or another order already has it. OPEN_ORDER_NEARBY: a pump record missing in the TMS and an unfilled order of the
+ * same vehicle within the date window (probably the fill the TMS did not record against the order; never linked). */
+export type LinkFlag = "STATION_DIFFERS" | "STATION_UNKNOWN" | "REG_DIFFERS" | "REF_CONFLICT" | "OPEN_ORDER_NEARBY";
+export const LINK_FLAG_TEXT: Record<LinkFlag, string> = {
+  STATION_DIFFERS: "station differs",
+  STATION_UNKNOWN: "no station in TMS",
+  REG_DIFFERS: "registration differs",
+  REF_CONFLICT: "transaction ref ambiguous",
+  OPEN_ORDER_NEARBY: "unfilled order, same vehicle",
+};
 
 /** Pump transaction number in a TMS order's transaction ref: "TXN-017165" (RPS) -> "017165", "2323811" (FMS) as is. */
 export const refNumber = (ref: string): string => ref.trim().replace(/^TXN-/i, "");
@@ -109,6 +119,10 @@ export interface TmsMatchResult {
 }
 
 export const stationKey = (s: string) => s.toUpperCase().replace(/\s+/g, " ").trim();
+
+/** TMS station values that say nothing about where the vehicle filled ("Default Station" is the TMS placeholder). */
+export const UNKNOWN_STATIONS = new Set(["", "DEFAULT STATION"]);
+export const isUnknownStation = (s: string) => UNKNOWN_STATIONS.has(stationKey(s));
 
 const dayNo = (d: IsoDate) => Math.round(Date.parse(`${d}T00:00:00Z`) / 86_400_000);
 const minutes = (ts: string) => Date.parse(`${ts}Z`) / 60_000;
@@ -202,8 +216,9 @@ export function matchTms(input: TmsMatchInput): TmsMatchResult {
     const both = t.length > 0 && s.length > 0;
     const flags: LinkFlag[] = [...extra];
     if (both) {
+      if (t.some((x) => x.kind === "FLEET" && isUnknownStation(x.station))) flags.push("STATION_UNKNOWN");
       const differs = t.some((x) => {
-        if (!x.station.trim()) return false;
+        if (isUnknownStation(x.station)) return false;
         const sites = sitesOfStation(x);
         return s.some((y) => {
           const site = input.siteOf.get(y.id) ?? null;
@@ -329,12 +344,25 @@ export function matchTms(input: TmsMatchInput): TmsMatchResult {
     // Pass 4: gaps.
     for (const t of freeT()) {
       if (!inPeriod(t.date)) continue;
-      addLink(sitesOfStation(t)?.size ? "NOT_IN_EXPORTS" : "OTHER_STATION", [t], [], veh);
+      if (sitesOfStation(t)?.size) addLink("NOT_IN_EXPORTS", [t], [], veh);
+      else if (isUnknownStation(t.station)) addLink("NOT_IN_EXPORTS", [t], [], veh, ["STATION_UNKNOWN"]);
+      else addLink("OTHER_STATION", [t], [], veh);
     }
     for (const s of freeS()) {
       if (!inPeriod(s.businessDate)) continue;
       addLink(input.tmsVehicles.has(veh) ? "NOT_IN_TMS" : "VEHICLE_NOT_IN_TMS", [], [s], veh);
     }
+  }
+
+  // Hint only (never a link): a pump record missing in the TMS next to an unfilled order of the same vehicle.
+  const openByVeh = new Map<string, Link[]>();
+  for (const l of links) if (l.status === "ORDER_OPEN") openByVeh.set(l.regKey, [...(openByVeh.get(l.regKey) ?? []), l]);
+  for (const l of links) {
+    if (l.status !== "NOT_IN_TMS") continue;
+    const near = (openByVeh.get(l.regKey) ?? []).filter((o) => Math.abs(dayNo(o.date) - dayNo(l.date)) <= win);
+    if (!near.length) continue;
+    l.flags.push("OPEN_ORDER_NEARBY");
+    for (const o of near) if (!o.flags.includes("OPEN_ORDER_NEARBY")) o.flags.push("OPEN_ORDER_NEARBY");
   }
 
   links.sort((a, b) => cmpStr(a.date, b.date) || cmpStr(a.regKey, b.regKey) || cmpStr(a.key, b.key));

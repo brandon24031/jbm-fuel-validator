@@ -149,6 +149,11 @@ describe("linking orders to pump transactions", () => {
     expect(r.links.find((l) => l.status === "MATCHED")!.tmsIds[0]!.startsWith("o")).toBe(true);
     expect(byStatus(r).sort()).toEqual([["MATCHED", 1, 1, ""], ["NOT_IN_EXPORTS", 1, 0, ""]]);
   });
+  it("a pump fill missing in the TMS next to an unfilled order of the same vehicle is flagged on both, never linked", () => {
+    const r = run([order("A1", "2026-11-10", "400", null), order("B1", "2026-11-10", "400", null)], [pump("A1", "2026-11-11", "400", "1"), pump("B1", "2026-11-12", "400", "2")]);
+    expect(byStatus(r).sort()).toEqual([["NOT_IN_TMS", 0, 1, ""], ["NOT_IN_TMS", 0, 1, "OPEN_ORDER_NEARBY"], ["ORDER_OPEN", 1, 0, ""], ["ORDER_OPEN", 1, 0, "OPEN_ORDER_NEARBY"]]);
+    expect(r.links.find((l) => l.flags.includes("OPEN_ORDER_NEARBY") && l.status === "ORDER_OPEN")!.regKey).toBe("A1");
+  });
   it("the same transaction number in two exports is resolved by the ref's format, else flagged", () => {
     const both = [pump("A1", "2026-11-10", "480", "555", "RPS"), pump("A1", "2026-11-10", "480", "555", "FMS")];
     expect(run([order("A1", "2026-11-10", "480", "TXN-555")], both).links.find((l) => l.status === "MATCHED")!.systemIds).toEqual(["RPS:555"]);
@@ -197,7 +202,7 @@ describe.skipIf(!HAS_ORDERS)("golden: sample order exports with the TMS and the 
     const l = c.summary.linksByStatus;
     // Against the run without orders (compare.test.ts): 243 order fills match pump records the TMS did not have
     // (vehicle not in TMS 495 -> 220), 32 subcontractor pump fills have no order (NOT_IN_TMS 551 -> 583).
-    expect([l.MATCHED, l.MATCHED_DATE, l.MATCHED_SPLIT, l.LITRES_DIFFER, l.NOT_IN_EXPORTS, l.OTHER_STATION, l.NOT_IN_TMS, l.VEHICLE_NOT_IN_TMS, l.ORDER_OPEN]).toEqual([2720, 77, 56, 88, 45, 895, 583, 220, 66]);
+    expect([l.MATCHED, l.MATCHED_DATE, l.MATCHED_SPLIT, l.LITRES_DIFFER, l.NOT_IN_EXPORTS, l.OTHER_STATION, l.NOT_IN_TMS, l.VEHICLE_NOT_IN_TMS, l.ORDER_OPEN]).toEqual([2720, 77, 56, 88, 60, 880, 583, 220, 66]);
     // Every order fill found in the exports matches exactly; one was ordered for Middelburg and pumped at Kuruman.
     const orderLinks = c.links.filter((x) => x.tmsIds.some((id) => c.tmsById.get(id)!.kind === "SUBCONTRACTOR"));
     expect(orderLinks.filter((x) => x.systemIds.length && (x.status !== "MATCHED" || x.flags.length)).map((x) => [x.status, x.flags.join(), c.tmsById.get(x.tmsIds[0]!)!.station, c.txById.get(x.systemIds[0]!)!.depot])).toEqual([["MATCHED", "STATION_DIFFERS", "JBM Middelburg [JBMM]", "JBM Kuruman"]]);

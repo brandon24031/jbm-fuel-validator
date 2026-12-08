@@ -59,7 +59,8 @@ export function sitesToDiscover(input: DiscoveryInput): SiteToCreate[] {
   const stations = new Map<string, string>();
   for (const s of input.stations) {
     const k = discoveryKey(s);
-    if (k && !known.has(k) && !stations.has(k)) stations.set(k, s.trim());
+    // "Default Station" is the TMS placeholder for "not picked": no place, so no site (see UNKNOWN_STATIONS in tmsMatch.ts).
+    if (k && k !== "DEFAULT STATION" && !known.has(k) && !stations.has(k)) stations.set(k, s.trim());
   }
   for (const [k, s] of [...stations].sort(([a], [b]) => a.localeCompare(b))) {
     out.push({ id: `NEW_${md5(`TMS|${k}`)}`, name: s, discoveredFrom: `TMS station "${s}"`, tmsStationNames: [s], mappingRule: null });

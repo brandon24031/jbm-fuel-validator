@@ -8,7 +8,7 @@ export const PERMISSIONS = {
   "invoices.upload": "Upload invoice PDFs and enter invoices manually",
   "invoices.review": "Confirm, reject or supersede invoices",
   "reports.view": "View imports, invoices and the comparison",
-  "reports.export": "Export the comparison to Excel",
+  "reports.export": "Download the comparison and reports (Excel)",
   "audit.view": "View the audit log",
 } as const;
 

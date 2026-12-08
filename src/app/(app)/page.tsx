@@ -699,6 +699,8 @@ function Lines({ data, sp, href }: { data: LoadedComparison; sp: SP; href: Href 
                       {l.flags.includes("STATION_DIFFERS") && note("text-amber-700", "station differs")}
                       {l.flags.includes("REG_DIFFERS") && note("text-amber-700", "registration differs")}
                       {l.flags.includes("REF_CONFLICT") && note("text-red-700", "transaction ref ambiguous")}
+                      {l.flags.includes("STATION_UNKNOWN") && note("text-amber-700", "no station in TMS")}
+                      {l.flags.includes("OPEN_ORDER_NEARBY") && note("text-amber-700", "unfilled order, same vehicle")}
                       {l.dayGap > 0 && note("text-slate-500", `${l.dayGap} day apart`)}
                     </td>
                     <td className="tnum whitespace-nowrap">{l.date}</td>

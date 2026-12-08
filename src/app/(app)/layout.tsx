@@ -15,6 +15,7 @@ const NAV: { section: string | null; items: NavItem[] }[] = [
       { href: "/", label: "Comparison", perm: "reports.view" },
       { href: "/imports", label: "Imports", perm: "reports.view" },
       { href: "/invoices", label: "Invoices", perm: "reports.view" },
+      { href: "/reports", label: "Reports", perm: "reports.view" },
     ],
   },
   {

@@ -2,7 +2,8 @@ import "server-only";
 import { cache } from "react";
 import { compare, type Comparison } from "@/lib/compare/pipeline";
 import { tracksVehicle, type TmsKind, type TmsRecord } from "@/lib/ingest/tms";
-import { refNumber } from "@/lib/compare/tmsMatch";
+import { refNumber, type CompareSettings } from "@/lib/compare/tmsMatch";
+import type { Invoice, ReferenceData, ValidationSettings } from "@/lib/domain/types";
 import { prisma } from "./db";
 import { loadReferenceData } from "./reference";
 import { getSetting, toCompareSettings, toValidationSettings } from "./settings";
@@ -45,6 +46,10 @@ export interface LoadedComparison {
   /** Sites created automatically from imported data that an administrator has not completed yet. */
   newSites: { id: string; name: string; discoveredFrom: string | null }[];
   accountName: Map<string, string>;
+  /** Confirmed invoices dated in the compared period (what the invoice step used) */
+  invoices: Invoice[];
+  reference: ReferenceData;
+  settings: { compare: CompareSettings; validation: ValidationSettings };
 }
 
 /** Load everything for the period and compare. Cached per request (page + export share one run). */
@@ -54,16 +59,17 @@ export const loadComparison = cache(async (reqFrom: string, reqTo: string): Prom
     getSetting("comparison"),
     loadReferenceData(),
     prisma.tmsRecord.aggregate({ where: { kind: "FLEET" }, _min: { date: true }, _max: { date: true } }),
-    prisma.fuelTransaction.aggregate({ _min: { businessDate: true }, _max: { businessDate: true } }),
+    prisma.fuelTransaction.groupBy({ by: ["profileCode"], _min: { businessDate: true }, _max: { businessDate: true }, orderBy: { profileCode: "asc" } }),
   ]);
-  // Compare only the days both the TMS and FMS/RPS have data for: a day with data on one side only would make every
-  // record of that day a "gap" that is really just data not imported yet.
+  // Compare only the days the TMS and EVERY FMS/RPS export have data for: a day one export has not reached yet would
+  // make every fill at its sites a "gap" that is really just data not imported yet. An export with no data at all in
+  // the period (no longer used) does not shorten it.
   const shortenedBy: string[] = [];
   let from = reqFrom;
   let to = reqTo;
   const sides = [
     { name: "TMS", min: fleetCov._min.date, max: fleetCov._max.date },
-    { name: "FMS/RPS", min: sysCov._min.businessDate, max: sysCov._max.businessDate },
+    ...sysCov.map((x) => ({ name: x.profileCode, min: x._min.businessDate, max: x._max.businessDate })),
   ];
   for (const x of sides) {
     if (!x.min || !x.max) continue;
@@ -90,6 +96,12 @@ export const loadComparison = cache(async (reqFrom: string, reqTo: string): Prom
     prisma.fuelTransaction.groupBy({ by: ["profileCode"], _min: { businessDate: true }, _max: { businessDate: true } }),
     prisma.invoice.aggregate({ where: { reviewStatus: "CONFIRMED" }, _min: { date: true }, _max: { date: true } }),
   ]);
+  // Other versions of the same invoice numbers dated outside the period: a re-issue under the same number with another
+  // date must still block counting either version (the engine sees every version, counts only those in the period).
+  const invNumbers = [...new Set(invRows.map((i) => i.number))];
+  const otherVersions = invNumbers.length
+    ? await prisma.invoice.findMany({ where: { reviewStatus: "CONFIRMED", number: { in: invNumbers }, NOT: { date: { gte: from, lte: to } } }, include: { lines: true, importFile: { select: { originalName: true } } } })
+    : [];
   const tms: TmsRecord[] = tmsRows.map((t) => tmsToDomain(t, t.importFile.originalName));
   // The pump record an order's fill refers to, when it is dated outside the loaded window.
   const loaded = new Set([...txRows, ...altRows].map((x) => x.id));
@@ -97,11 +109,12 @@ export const loadComparison = cache(async (reqFrom: string, reqTo: string): Prom
   const refRows = refs.length
     ? (await prisma.fuelTransaction.findMany({ where: { externalId: { in: refs } }, include: { importFile: { select: { originalName: true } } } })).filter((x) => !loaded.has(x.id))
     : [];
+  const invoices = [...invRows, ...otherVersions].map(invoiceToDomain);
   const c = compare({
     period: { from, to },
     tms,
     transactions: [...txRows, ...altRows, ...refRows].map(txnToDomain),
-    invoices: invRows.map(invoiceToDomain),
+    invoices,
     reference,
     validation: vs,
     compare: cs,
@@ -124,5 +137,8 @@ export const loadComparison = cache(async (reqFrom: string, reqTo: string): Prom
     siteName: new Map(sites.map((s) => [s.id, s.name])),
     newSites: sites.filter((s) => s.needsSetup).map((s) => ({ id: s.id, name: s.name, discoveredFrom: s.discoveredFrom })),
     accountName: new Map(reference.accounts.map((a) => [a.id, a.name])),
+    invoices: invoices.filter((i) => i.date >= from && i.date <= to),
+    reference,
+    settings: { compare: cs, validation: vs },
   };
 });

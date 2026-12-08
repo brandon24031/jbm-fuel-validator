@@ -16,7 +16,7 @@
 import { Decimal, sum, ZERO } from "@/lib/money";
 import type { FuelTransaction, IsoDate } from "@/lib/domain/types";
 import { regKey, type TmsRecord } from "@/lib/ingest/tms";
-import { stationKey, type Link } from "./tmsMatch";
+import { isUnknownStation, stationKey, type Link } from "./tmsMatch";
 
 export type CheckKind = "TMS_PLACES_APART" | "PUMP_PLACES_APART" | "TMS_ENTERED_TWICE" | "ODOMETER_DOWN";
 export const CHECK_KINDS: CheckKind[] = ["TMS_PLACES_APART", "PUMP_PLACES_APART", "TMS_ENTERED_TWICE", "ODOMETER_DOWN"];
@@ -153,7 +153,7 @@ export function findChecks(input: ChecksInput): Check[] {
     const timed = all
       .filter((t) => t.kind === "FLEET" && t.hasTime && t.litres.gt(ZERO))
       .sort((a, b) => a.dateTime.localeCompare(b.dateTime) || a.sourceRow - b.sourceRow)
-      .map((t) => ({ id: t.id, ts: t.dateTime, date: t.date, place: t.station.trim(), sites: input.stationSites.get(stationKey(t.station)) ?? new Set<string>(), t }));
+      .map((t) => ({ id: t.id, ts: t.dateTime, date: t.date, place: isUnknownStation(t.station) ? "" : t.station.trim(), sites: input.stationSites.get(stationKey(t.station)) ?? new Set<string>(), t }));
     if (limit > 0) {
       for (const run of runs(timed, limit)) {
         if (!inPeriod(run[0]!.date) || run.length < 2) continue;

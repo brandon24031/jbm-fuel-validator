@@ -10,7 +10,7 @@ export async function GET(req: Request) {
     const user = await requirePermission("reports.export");
     const q = Object.fromEntries(new URL(req.url).searchParams);
     const period = await comparePeriod(q);
-    const { buffer, fileName } = await buildCompareWorkbook(await loadComparison(period.from, period.to));
+    const { buffer, fileName } = await buildCompareWorkbook(await loadComparison(period.from, period.to), { generatedBy: user.displayName || user.username });
     await audit(user, "COMPARISON_EXPORTED", "Comparison", null, period);
     return new Response(new Uint8Array(buffer), {
       headers: { "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Content-Disposition": `attachment; filename="${fileName}"`, "Cache-Control": "private, no-store" },
